@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Venus Flytrap — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, LIGHT, makeBufBuilder, frame, petalSurface, addGossamerWeb } = E;
+
+          const PALETTES = {
+               dionaea: {
+                    name: 'Crimson Trap', swatch: 'radial-gradient(circle at 35% 35%, #ff3b5c, #2f7a24)',
+                    mouthA: [0.68, 0.03, 0.14], mouthB: [0.96, 0.16, 0.28],
+                    rim: [0.58, 0.78, 0.22], outer: [0.24, 0.56, 0.16],
+                    leafA: [0.12, 0.32, 0.10], leafB: [0.30, 0.58, 0.18],
+                    teeth: [0.78, 0.88, 0.36], spore: [1.0, 0.42, 0.56]
+               },
+               akai: {
+                    name: 'Akai Ryu', swatch: 'radial-gradient(circle at 35% 35%, #ff5e6c, #4a0214)',
+                    mouthA: [0.38, 0.01, 0.08], mouthB: [0.78, 0.06, 0.18],
+                    rim: [0.62, 0.12, 0.20], outer: [0.46, 0.08, 0.16],
+                    leafA: [0.24, 0.06, 0.10], leafB: [0.48, 0.14, 0.18],
+                    teeth: [0.92, 0.38, 0.44], spore: [1.0, 0.36, 0.44]
+               },
+               emerald: {
+                    name: 'B52 Emerald', swatch: 'radial-gradient(circle at 35% 35%, #a3ff7a, #1d5918)',
+                    mouthA: [0.46, 0.16, 0.22], mouthB: [0.84, 0.30, 0.36],
+                    rim: [0.48, 0.84, 0.28], outer: [0.22, 0.56, 0.18],
+                    leafA: [0.10, 0.34, 0.12], leafB: [0.34, 0.66, 0.22],
+                    teeth: [0.76, 0.96, 0.46], spore: [0.64, 1.0, 0.56]
+               },
+               nocturne: {
+                    name: 'Venom Violet', swatch: 'radial-gradient(circle at 35% 35%, #e382ff, #1f1452)',
+                    mouthA: [0.42, 0.06, 0.56], mouthB: [0.84, 0.24, 0.92],
+                    rim: [0.40, 0.86, 0.72], outer: [0.14, 0.40, 0.38],
+                    leafA: [0.08, 0.24, 0.24], leafB: [0.20, 0.48, 0.42],
+                    teeth: [0.64, 0.98, 0.88], spore: [0.86, 0.54, 1.0]
+               }
+          };
+
+          // Custom shader supporting per-trap snap override via uCustom.xyz (trap 0, 1, 2)!
+          const TRAP_VS = `
+attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
+attribute vec4 aSF;
+uniform mat3 uR;
+uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk;
+uniform vec2 uMouseNDC, uMouseVel;
+uniform vec4 uCustom;
+varying vec4 vC;
+varying float vMode;
+
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y * 1.9 + t * 0.55) + 0.6 * sin(p.z * 3.1 + p.x * 1.3 + t * 0.37),
+    sin(p.x * 2.2 + t * 0.47 + 1.7) + 0.6 * sin(p.z * 2.7 - t * 0.41 + p.y * 0.9),
+    sin(p.x * 2.9 + p.y * 1.1 + t * 0.43) + 0.6 * sin(p.y * 2.5 - t * 0.52)
+  );
+}
+
+vec3 toInk(vec3 c) {
+  float lum = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 chroma = c - lum;
+  float baseLum = mix(0.66, 0.13, smoothstep(0.05, 1.0, lum));
+  return clamp(vec3(baseLum) + chroma * 0.72, 0.04, 0.78);
+}
+
+void main(){
+  float s = aSF.x;
+  float tip = aSF.y;
+  float delay = aSF.z;
+  float uCoord = aSF.w;
+
+  if (uCoord < -4.5) {
+    float fall = fract(uT * (0.45 + 0.35 * s) + delay);
+    vec3 p = aPos0 + vec3(-0.32, -4.5, 0.0) * fall + aPos1 * tip;
+    vec3 q = uR * p;
+    float w = 6.0 - q.z;
+    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+    gl_PointSize = 1.0;
+    vec3 col = mix(aCol1, vec3(0.22, 0.28, 0.36), uInk);
+    vC = vec4(col, uAlpha * sin(fall * 3.14159));
+    vMode = 1.0;
+    return;
+  }
+
+  if (uCoord < -3.5) {
+    float life = fract(uT * 0.035 + s * 15.1);
+    vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
+    p += 0.14 * flow(p * 1.1, uT * 0.8);
+    vec3 q = uR * p;
+    float w = 6.0 - q.z;
+    vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
+    float md = length(sp - uMouseNDC);
+    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 10.0) * 0.35;
+    w = 6.0 - q.z;
+    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+    float blink = pow(0.5 + 0.5 * sin(uT * (1.7 + s * 2.1) + delay * 40.0), 2.5);
+    gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
+    vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
+    vC = vec4(col, uAlpha * (0.12 + 0.88 * blink) * sin(life * 3.14159));
+    vMode = 2.0;
+    return;
+  }
+
+  if (uCoord < -0.5) {
+    float isAmbient = step(uCoord, -1.5);
+    float vis = mix(smoothstep(delay, delay + 0.18, uBloom), 1.0, isAmbient);
+    float life = fract(uT * 0.035 + s * 13.7);
+    vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 24.0);
+    p += 0.08 * flow(p * 1.3, uT * 0.9);
+    vec3 q = uR * p;
+    float w = 6.0 - q.z;
+    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+    gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * 2.0 * (0.65 + 0.55 * s);
+    vec3 col = mix(aCol1, toInk(aCol1), uInk);
+    vC = vec4(col, uAlpha * vis * sin(life * 3.14159) * 0.52);
+    vMode = 2.0;
+    return;
+  }
+
+  // Decode trap index: uCoord >= 1.5 -> trap 0 (2.0), trap 1 (3.0), trap 2 (4.0)
+  float snap = 0.0;
+  if (uCoord > 3.5) snap = uCustom.z;
+  else if (uCoord > 2.5) snap = uCustom.y;
+  else if (uCoord > 1.5) snap = uCustom.x;
+
+  float raw = clamp((uBloom - delay) / uDur, 0.0, 1.0);
+  float openB = raw * raw * (3.0 - 2.0 * raw);
+
+  // Piecewise morph: aPos0 (bud) -> aPos1 (wide open jaw) -> aPos2 (snapped shut!)
+  vec3 p = mix(aPos0, aPos1, openB);
+  p = mix(p, aPos2, snap * openB);
+
+  p += 0.03 * openB * flow(p, uT);
+  p += tip * aVec * (0.3 + 0.7 * openB) * (0.8 + 0.3 * sin(uT * 1.5 + s * 30.0));
+
+  vec3 q = uR * p;
+  float w = 6.0 - q.z;
+  vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
+  float md = length(sp - uMouseNDC);
+  q += vec3(uMouseVel.x, -uMouseVel.y, -0.25) * exp(-md * md * 16.0) * (0.04 + 0.08 * tip);
+  if (uPulse > 0.001) {
+    float wave = sin(length(p) * 5.0 - (1.0 - uPulse) * 14.0);
+    q += normalize(q + vec3(0.001)) * uPulse * 0.03 * wave;
+  }
+
+  w = 6.0 - q.z;
+  gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+  gl_PointSize = uPs * (6.0 / w) * mix(1.0, sqrt(uZoom), 0.7);
+
+  vec3 col = mix(aCol0, aCol1, smoothstep(0.10, 0.85, openB));
+  col = mix(col, toInk(col), uInk);
+  vC = vec4(col, uAlpha * (1.0 - 0.35 * tip));
+  vMode = 1.0;
+}`;
+
+          function addTrapHead(PTS, HAIR, surfSamples, center, axis, scale, C, delay, trapCode) {
+               const fr = frame(center, axis);
+               // Each lobe runs u in [0, 1] along spine, v in [-1, 1] across half-ellipse
+               for (let side = -1; side <= 1; side += 2) {
+                    const lobePts = 22000;
+                    for (let i = 0; i < lobePts; i++) {
+                         const u = rand(), v = rnd(0, 1); // v=0 hinge midrib, v=1 outer toothed rim
+                         const along = (u - 0.5) * 1.10 * scale;
+                         const width = 0.42 * scale * Math.sin(Math.PI * Math.pow(u, 0.85));
+
+                         const evalLobe = (openAngle, curl) => {
+                              // Angle from vertical center plane (+Y = up/shut, +-X = wide open)
+                              const th = side * openAngle * v + side * curl * v * v;
+                              const bowl = 0.09 * scale * Math.sin(Math.PI * v) * Math.sin(Math.PI * u);
+                              const x = Math.sin(th) * (width * v + bowl * 0.3);
+                              const y = Math.cos(th) * (width * v) + bowl * 0.4;
+                              return [along, x, y];
+                         };
+
+                         const p0 = fr.pt(evalLobe(0.22, 0.05).map((val, idx) => idx === 0 ? val * 0.75 : val * 0.75));
+                         const p1 = fr.pt(evalLobe(1.18, 0.18)); // wide open inviting crimson lobes!
+                         const p2 = fr.pt(evalLobe(0.14, 0.02)); // snapped shut!
+
+                         const isInner = rand() < 0.55;
+                         let c1 = isInner
+                              ? mix3(C.mouthA, C.mouthB, smooth(0.1, 0.75, 1 - v) * smooth(0.1, 0.9, Math.sin(Math.PI * u)))
+                              : C.outer;
+                         if (v > 0.84) c1 = mix3(c1, C.rim, (v - 0.84) / 0.16);
+                         const c0 = C.leafB;
+                         const sh = rnd(0.78, 1.18);
+                         PTS.put(p0, p1, p2, c0.map(x => Math.min(1, x * sh * 0.8)), c1.map(x => Math.min(1, x * sh)), [0, 0, 0], [rand(), 0, delay, trapCode]);
+                         if (i % 65 === 0) surfSamples.push({ p0, p1, p2, delay, u: trapCode });
+                    }
+
+                    // 14 marginal interlocking teeth along v = 1 rim!
+                    for (let t = 0; t < 14; t++) {
+                         const u = 0.12 + (t / 13) * 0.76;
+                         const along = (u - 0.5) * 1.10 * scale;
+                         const width = 0.42 * scale * Math.sin(Math.PI * Math.pow(u, 0.85));
+                         const toothLen = 0.18 * scale * (0.65 + 0.35 * Math.sin(Math.PI * u));
+
+                         const baseAt = (ang, curl) => {
+                              const th = side * (ang + curl);
+                              return fr.pt([along, Math.sin(th) * width, Math.cos(th) * width]);
+                         };
+                         const tipAt = (ang, curl, tilt) => {
+                              const th = side * (ang + curl);
+                              const bx = Math.sin(th) * width, by = Math.cos(th) * width;
+                              const ta = th + side * tilt;
+                              return fr.pt([along, bx + Math.sin(ta) * toothLen, by + Math.cos(ta) * toothLen]);
+                         };
+
+                         const b0 = baseAt(0.22, 0.05), b1 = baseAt(1.18, 0.18), b2 = baseAt(0.14, 0.02);
+                         const t0 = tipAt(0.22, 0.05, 0.2), t1 = tipAt(1.18, 0.18, -0.35), t2 = tipAt(0.14, 0.02, -0.45);
+                         const sd = rand();
+                         HAIR.put(b0, b1, b2, C.leafB, C.rim, [0, 0, 0], [sd, 0, delay, trapCode]);
+                         HAIR.put(t0, t1, t2, C.teeth, C.teeth, [0, 0, 0], [sd, 0, delay, trapCode]);
+                    }
+
+                    // 3 tiny sensitive trigger hairs inside each lobe
+                    for (let h = 0; h < 3; h++) {
+                         const u = 0.34 + h * 0.16;
+                         const along = (u - 0.5) * 1.10 * scale;
+                         const w4 = 0.42 * scale * Math.sin(Math.PI * Math.pow(u, 0.85)) * 0.45;
+                         const th1 = side * 1.18 * 0.45, th2 = side * 0.14 * 0.45;
+                         const b1 = fr.pt([along, Math.sin(th1) * w4, Math.cos(th1) * w4]);
+                         const b2 = fr.pt([along, Math.sin(th2) * w4, Math.cos(th2) * w4]);
+                         const tp1 = fr.pt([along, Math.sin(th1) * w4 - side * 0.03, Math.cos(th1) * w4 + 0.09 * scale]);
+                         const tp2 = fr.pt([along, Math.sin(th2) * w4, Math.cos(th2) * w4 + 0.06 * scale]);
+                         const sd = rand();
+                         HAIR.put(b2, b1, b2, C.teeth, C.teeth, [0, 0, 0], [sd, 0, delay, trapCode]);
+                         HAIR.put(tp2, tp1, tp2, C.teeth, C.teeth, [0, 0, 0], [sd, 0, delay, trapCode]);
+                    }
+               }
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(230000);
+               const HAIR = makeBufBuilder(8000);
+               const CONN = makeBufBuilder(5000);
+               const POLLEN = makeBufBuilder(1200);
+               const surfSamples = [];
+
+               const root = [0.0, -1.75, -0.1];
+               const traps = [
+                    { c: [-0.66, 0.08, 0.16], a: [-0.45, 0.25, 0.86], s: 0.92, dly: 0.06, code: 2.0 },
+                    { c: [0.06, 0.42, 0.26], a: [0.05, 0.15, 0.98], s: 1.08, dly: 0.16, code: 3.0 },
+                    { c: [0.72, -0.14, 0.10], a: [0.48, 0.22, 0.85], s: 0.88, dly: 0.28, code: 4.0 }
+               ];
+
+               // Winged flared petioles from rosette center to each trap
+               for (const tr of traps) {
+                    const frP = frame(root, norm([tr.c[0] - root[0], tr.c[1] - root[1], tr.c[2] - root[2]]));
+                    const len = Math.hypot(tr.c[0] - root[0], tr.c[1] - root[1], tr.c[2] - root[2]);
+                    const SP = petalSurface({ L: len, W: 0.20, az: 0, r0: 0.02, phi0: 0.08, a1: -0.08, a2: 0.0, tw: 0.1, bend: 0, k: 0.18, ruf: 0.04, fr: 10, ph: 0 });
+                    for (let i = 0; i < 6500; i++) {
+                         const u = rand(), v = rnd(-1, 1);
+                         const p2 = frP.pt(SP.pos(u, v));
+                         const col = mix3(C.leafA, C.leafB, u * 0.7 + 0.3 * Math.abs(v)).map(x => Math.min(1, x * rnd(0.82, 1.15)));
+                         PTS.put(p2, p2, p2, col.map(x => x * 0.8), col, [0, 0, 0], [rand(), 0, 0.0, u]);
+                    }
+                    addTrapHead(PTS, HAIR, surfSamples, tr.c, tr.a, tr.s, C, tr.dly, tr.code);
+               }
+
+               addGossamerWeb(CONN, surfSamples, 2400, 0.22, 1.3);
+
+               for (let i = 0; i < 340; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(0.18, 0.48), rnd(-0.12, 0.12)],
+                         [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return {
+                    PTS, HAIR, CONN, POLLEN,
+                    state: {
+                         traps: traps.map(t => ({ center: t.c, snap: 0, hold: 0, linger: 0 })),
+                         custom: [0, 0, 0, 0]
+                    }
+               };
+          }
+
+          E.initFlower({
+               slug: 'venus-flytrap',
+               title: 'Dionaea',
+               latin: 'Venus Flytrap · Hover Inside Trap to Snap',
+               hint: 'Linger cursor inside open jaws to trigger snap<br>Drag to orbit · Scroll zoom · R re-bloom · A atmo · T theme',
+               palettes: PALETTES,
+               buildScene,
+               vsSource: TRAP_VS,
+               bloomDuration: 6.0,
+               morphDur: 0.42,
+               yOff: 0.14,
+               statusFor: (b, pal, st) => {
+                    if (b < 0.10) return `${pal.name} · Awakening`;
+                    if (b < 0.75) return `${pal.name} · Opening Jaws`;
+                    const snapped = st ? st.traps.filter(t => t.snap > 0.5).length : 0;
+                    return snapped > 0 ? `${pal.name} · Snapped (${snapped}/3)` : `${pal.name} · Waiting for Prey`;
+               },
+               onReset: (st) => {
+                    if (!st) return;
+                    for (const t of st.traps) { t.snap = 0; t.hold = 0; t.linger = 0; }
+                    st.custom = [0, 0, 0, 0];
+               },
+               onFrame: ({ dt, bloom, R, asp, fVal, zoom, yOff, mouse, state, sound }) => {
+                    if (!state || bloom < 0.65) return;
+                    for (let i = 0; i < state.traps.length; i++) {
+                         const tr = state.traps[i];
+                         const p = tr.center;
+                         const qx = R[0] * p[0] + R[3] * p[1] + R[6] * p[2];
+                         const qy = R[1] * p[0] + R[4] * p[1] + R[7] * p[2];
+                         const qz = R[2] * p[0] + R[5] * p[1] + R[8] * p[2];
+                         const w = 6.0 - qz;
+                         const sx = (qx * fVal * zoom / asp) / w;
+                         const sy = ((qy + yOff) * fVal * zoom) / w;
+                         const inside = Math.hypot(sx - mouse.ndcX, sy - mouse.ndcY) < 0.24;
+
+                         if (inside && tr.hold <= 0 && tr.snap < 0.1) {
+                              tr.linger += dt;
+                              if (tr.linger > 0.18) {
+                                   tr.hold = 2.6; // snap shut!
+                                   tr.linger = 0;
+                                   if (sound) sound.chime(0, 0.12);
+                              }
+                         } else {
+                              tr.linger = Math.max(0, tr.linger - dt * 0.5);
+                         }
+
+                         if (tr.hold > 0) {
+                              tr.hold -= dt;
+                              tr.snap = Math.min(1.0, tr.snap + dt * 7.5); // rapid 130ms botanical snap!
+                         } else {
+                              tr.snap = Math.max(0.0, tr.snap - dt * 0.42); // slow relaxation reopen
+                         }
+                         state.custom[i] = tr.snap * tr.snap * (3 - 2 * tr.snap);
+                    }
+               }
+          });
+     </script>
+</body>
+
+</html>

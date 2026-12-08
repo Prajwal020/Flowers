@@ -89,6 +89,10 @@
                border-color: rgba(255, 255, 255, 0.26);
           }
 
+          body.embed-mode .back-link {
+               display: none;
+          }
+
           .title-tag {
                display: flex;
                flex-direction: column;
@@ -1071,6 +1075,7 @@ void main(){
           const rebloomBtn = document.getElementById('rebloomBtn');
           const snapBtn = document.getElementById('snapBtn');
           const hud = document.getElementById('hud');
+          if (location.search.includes('embed=1')) document.body.classList.add('embed-mode');
           const dock = document.getElementById('dock');
 
           let idleTimer = null;

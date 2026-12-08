@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Bird of Paradise — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, smooth, mix3, norm, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+
+          const PALETTES = {
+               reginae: {
+                    name: 'Royal Strelitzia', swatch: 'radial-gradient(circle at 35% 35%, #ff8c24, #1e40cf)',
+                    spatheG: [0.16, 0.46, 0.18], spatheR: [0.76, 0.10, 0.28],
+                    orangeA: [0.96, 0.28, 0.02], orangeB: [1.0, 0.68, 0.08],
+                    cobaltA: [0.14, 0.26, 0.96], cobaltB: [0.44, 0.68, 1.0],
+                    leafA: [0.08, 0.28, 0.14], leafB: [0.22, 0.48, 0.20],
+                    pollen: [1.0, 0.78, 0.28], spore: [0.46, 0.74, 1.0]
+               },
+               mandela: {
+                    name: 'Mandela Gold', swatch: 'radial-gradient(circle at 35% 35%, #ffe152, #2238b0)',
+                    spatheG: [0.24, 0.50, 0.18], spatheR: [0.84, 0.52, 0.14],
+                    orangeA: [0.98, 0.62, 0.04], orangeB: [1.0, 0.92, 0.24],
+                    cobaltA: [0.18, 0.34, 0.98], cobaltB: [0.58, 0.84, 1.0],
+                    leafA: [0.10, 0.30, 0.14], leafB: [0.26, 0.52, 0.22],
+                    pollen: [1.0, 0.92, 0.36], spore: [0.64, 0.88, 1.0]
+               },
+               nicolai: {
+                    name: 'Giant White', swatch: 'radial-gradient(circle at 35% 35%, #ffffff, #38204c)',
+                    spatheG: [0.14, 0.22, 0.30], spatheR: [0.42, 0.14, 0.32],
+                    orangeA: [0.86, 0.90, 0.96], orangeB: [1.0, 1.0, 1.0],
+                    cobaltA: [0.30, 0.42, 0.82], cobaltB: [0.76, 0.84, 1.0],
+                    leafA: [0.08, 0.26, 0.18], leafB: [0.20, 0.44, 0.26],
+                    pollen: [0.92, 0.96, 1.0], spore: [0.78, 0.88, 1.0]
+               },
+               crimson: {
+                    name: 'Firebird', swatch: 'radial-gradient(circle at 35% 35%, #ff5c47, #680a5e)',
+                    spatheG: [0.20, 0.36, 0.22], spatheR: [0.88, 0.10, 0.26],
+                    orangeA: [0.96, 0.12, 0.18], orangeB: [1.0, 0.46, 0.24],
+                    cobaltA: [0.58, 0.14, 0.88], cobaltB: [0.94, 0.56, 1.0],
+                    leafA: [0.10, 0.26, 0.12], leafB: [0.26, 0.46, 0.18],
+                    pollen: [1.0, 0.64, 0.32], spore: [1.0, 0.48, 0.72]
+               }
+          };
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(240000);
+               const HAIR = makeBufBuilder(10000);
+               const CONN = makeBufBuilder(6500);
+               const POLLEN = makeBufBuilder(1600);
+               const surfSamples = [];
+
+               const neck = [-0.28, -0.05, 0.08];
+               const root = [-0.42, -2.55, -0.18];
+               addStemCurve(PTS, surfSamples, [-0.30, -0.10, 0.04], [-0.29, -0.08, 0.06], neck,
+                    [-0.38, -1.2, -0.05], [-0.37, -1.2, -0.05], [-0.36, -1.2, -0.04], root, 0.062, 6500, C.spatheG, 0.0);
+
+               // Broad paddle banana leaf rising behind the crest
+               const frLeaf = frame([-0.46, -1.35, -0.25], [-0.55, 0.80, 0.24]);
+               const SL = petalSurface({ L: 1.95, W: 0.44, az: 0.0, r0: 0.02, phi0: 0.65, a1: 0.25, a2: 0.1, tw: 0.15, bend: 0, k: 0.14, ruf: 0.08, fr: 20, ph: 0, keel: 0.10 });
+               for (let i = 0; i < 16000; i++) {
+                    const u = rand(), v = rnd(-1, 1);
+                    const p2 = frLeaf.pt(SL.pos(u, v));
+                    let col = mix3(C.leafA, C.leafB, u * 0.5 + 0.4 * Math.abs(v));
+                    if (Math.abs(v) < 0.05) col = mix3(col, C.leafB, 0.7);
+                    col = col.map(x => Math.min(1, x * rnd(0.82, 1.15)));
+                    PTS.put(p2, p2, p2, col.map(x => x * 0.82), col, [0, 0, 0], [rand(), 0, 0.0, u]);
+               }
+
+               // 1. Horizontal canoe-shaped spathe (beak)
+               const frSpathe = frame(neck, [0.94, 0.22, 0.26]);
+               for (let i = 0; i < 24000; i++) {
+                    const u = Math.pow(rand(), 0.75), th = rnd(-Math.PI, Math.PI);
+                    const rad = 0.20 * Math.pow(1 - u, 0.62) * (0.35 + 0.65 * Math.sin(Math.PI * Math.pow(u, 0.35)));
+                    // Split along top seam (th ~ pi/2) as the crest pushes out!
+                    const seamOpen = Math.abs(Math.sin(th) - 1) < 0.4 ? 0.04 * (1 - u) : 0;
+                    const y = Math.cos(th) * rad * 0.78;
+                    const z = Math.sin(th) * rad * 1.15 + seamOpen;
+                    const p0 = frSpathe.pt([y, z * 0.88, u * 1.38]);
+                    const p2 = frSpathe.pt([y * 1.05, z - 0.03 * Math.max(0, Math.sin(th)), u * 1.44]);
+                    let col = mix3(C.spatheG, C.spatheR, smooth(-0.2, 0.9, Math.sin(th)) * smooth(0.1, 0.85, u));
+                    col = col.map(x => Math.min(1, x * rnd(0.75, 1.18)));
+                    const W0 = p0, W2 = p2;
+                    PTS.put(W0, W2, W2, col.map(x => x * 0.85), col, [0, 0, 0], [rand(), 0, 0.02, u]);
+                    if (i % 50 === 0) surfSamples.push({ p0: W0, p1: W2, p2: W2, delay: 0.02, u });
+               }
+
+               // 2. 4 Blazing orange sword sepals fanning upward sequentially from the spathe seam!
+               const orangeFan = [
+                    { orig: 0.28, L: 1.18, tilt0: 1.55, tilt1: 0.92, tilt2: 0.35, yaw: 0.10, dly: 0.12 },
+                    { orig: 0.44, L: 1.24, tilt0: 1.58, tilt1: 0.78, tilt2: 0.10, yaw: -0.08, dly: 0.24 },
+                    { orig: 0.60, L: 1.12, tilt0: 1.60, tilt1: 0.64, tilt2: -0.14, yaw: 0.14, dly: 0.36 },
+                    { orig: 0.76, L: 0.96, tilt0: 1.62, tilt1: 0.50, tilt2: -0.34, yaw: -0.06, dly: 0.46 }
+               ];
+
+               for (const blade of orangeFan) {
+                    const basePt = frSpathe.pt([0, 0.06, blade.orig]);
+                    const ax0 = norm(frSpathe.dir([0, 0.12, 1.0]));
+                    const ax1 = norm(frSpathe.dir([blade.yaw * 0.5, Math.cos(blade.tilt1), Math.sin(blade.tilt1)]));
+                    const ax2 = norm(frSpathe.dir([blade.yaw, Math.cos(blade.tilt2), Math.sin(blade.tilt2)]));
+                    const f0 = frame(basePt, ax0), f1 = frame(basePt, ax1), f2 = frame(basePt, ax2);
+
+                    const o2 = { L: blade.L, W: 0.135, az: 0, r0: 0.01, phi0: 0.06, a1: 0.22, a2: 0.18, tw: 0, bend: 0, k: -0.42, ruf: 0.03, fr: 14, ph: 0, wPowA: 0.48, wPowB: 0.72, keel: 0.12 };
+                    const o0 = { ...o2, L: blade.L * 0.55, W: 0.04, k: -0.2 };
+                    const o1 = { ...o2, L: blade.L * 0.85, W: 0.10 };
+                    const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+
+                    for (let i = 0; i < 16000; i++) {
+                         const u = rand(), v = rnd(-1, 1);
+                         const [P0, nl0] = S0.normalAt(u, v);
+                         const P1 = S1.pos(u, v);
+                         const [P2, nl2] = S2.normalAt(u, v);
+                         const W0 = f0.pt(P0), W1 = f1.pt(P1), W2 = f2.pt(P2);
+                         let n2 = f2.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+
+                         const c1 = mix3(C.orangeA, C.orangeB, smooth(0.15, 0.92, u));
+                         const c0 = mix3(C.spatheR, C.orangeA, smooth(0.3, 0.9, u));
+                         const grain = rnd(0.84, 1.18) * (rand() < 0.04 ? 1.45 : 1.0);
+                         const sh = (0.40 + 0.76 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
+                         PTS.put(W0, W1, W2, c0.map(x => Math.min(1, x * sh * 0.65)), c1.map(x => Math.min(1, x * sh)), [0, 0, 0], [rand(), 0, blade.dly + u * 0.05, u]);
+                         if (i % 45 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: blade.dly, u });
+                    }
+                    for (let i = 0; i < 180; i++) {
+                         const u = 0.2 + 0.8 * rand(), v = rand() < 0.5 ? -1 : 1;
+                         const V = f2.dir(norm([rnd(-0.3, 0.3), rnd(-0.3, 0.3), 1])).map(x => x * blade.L * rnd(0.03, 0.07));
+                         const hs = rand();
+                         HAIR.put(f0.pt(S0.pos(u, v)), f1.pt(S1.pos(u, v)), f2.pt(S2.pos(u, v)), C.spatheR, C.orangeA, V, [hs, 0, blade.dly, u]);
+                         HAIR.put(f0.pt(S0.pos(u, v)), f1.pt(S1.pos(u, v)), f2.pt(S2.pos(u, v)), C.orangeB, C.orangeB, V, [hs, 1, blade.dly, u]);
+                    }
+               }
+
+               // 3. Electric cobalt-blue fused arrow petals (tongue rising forward-up)
+               const tongueBase = frSpathe.pt([0, 0.04, 0.42]);
+               const tf0 = frame(tongueBase, norm(frSpathe.dir([0, 0.08, 1.0])));
+               const tf1 = frame(tongueBase, norm(frSpathe.dir([0.05, 0.45, 0.89])));
+               const tf2 = frame(tongueBase, norm(frSpathe.dir([0.08, 0.62, 0.78])));
+               const ot2 = { L: 1.02, W: 0.145, az: 0, r0: 0.01, phi0: 0.05, a1: 0.08, a2: 0.06, tw: 0, bend: 0, k: -0.65, ruf: 0.02, fr: 10, ph: 0, wPowA: 0.35, wPowB: 0.85, keel: 0.16 };
+               const ot0 = { ...ot2, L: 0.54, W: 0.04 };
+               const ot1 = { ...ot2, L: 0.84, W: 0.10 };
+               const ST0 = petalSurface(ot0), ST1 = petalSurface(ot1), ST2 = petalSurface(ot2);
+               for (let i = 0; i < 20000; i++) {
+                    const u = rand(), v = rnd(-1, 1);
+                    const [P0] = ST0.normalAt(u, v);
+                    const P1 = ST1.pos(u, v);
+                    const [P2, nl2] = ST2.normalAt(u, v);
+                    let n2 = tf2.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+                    const c1 = mix3(C.cobaltA, C.cobaltB, smooth(0.3, 0.95, u));
+                    const c0 = mix3(C.spatheR, C.cobaltA, 0.4);
+                    const sh = (0.42 + 0.75 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * rnd(0.84, 1.18);
+                    PTS.put(tf0.pt(P0), tf1.pt(P1), tf2.pt(P2), c0.map(x => Math.min(1, x * sh * 0.65)), c1.map(x => Math.min(1, x * sh)), [0, 0, 0], [rand(), 0, 0.30 + u * 0.05, u]);
+               }
+
+               addGossamerWeb(CONN, surfSamples, 3000, 0.22, 1.3);
+
+               for (let i = 0; i < 420; i++) {
+                    POLLEN.put([0.2 + rnd(-0.3, 0.4), 0.3 + rnd(-0.2, 0.4), 0.15 + rnd(-0.2, 0.2)],
+                         [rnd(-0.2, 0.25), rnd(0.24, 0.72), rnd(-0.15, 0.15)], [rnd(0.05, 0.15), rnd(0.02, 0.08), rnd(0.05, 0.15)],
+                         C.pollen, C.pollen, [0, 0, 0], [rand(), 0, 0.38, -1.0]);
+               }
+               for (let i = 0; i < 320; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(0.18, 0.48), rnd(-0.12, 0.12)],
+                         [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'bird-of-paradise',
+               title: 'Strelitzia',
+               latin: 'Bird of Paradise · Tropical Crest',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 6.4,
+               morphDur: 0.38,
+               yOff: 0.10
+          });
+     </script>
+</body>
+
+</html>

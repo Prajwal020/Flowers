@@ -12,8 +12,8 @@
                --border: rgba(255, 255, 255, 0.10);
                --border-hover: rgba(255, 255, 255, 0.26);
                --text: rgba(255, 246, 249, 0.94);
-               --muted: rgba(255, 246, 249, 0.55);
-               --dim: rgba(255, 246, 249, 0.34);
+               --muted: rgba(255, 246, 249, 0.56);
+               --dim: rgba(255, 246, 249, 0.35);
           }
 
           * {
@@ -52,16 +52,16 @@
           main {
                position: relative;
                z-index: 1;
-               max-width: 1220px;
+               max-width: 1240px;
                margin: 0 auto;
-               padding: 56px 28px 80px;
+               padding: 52px 28px 80px;
           }
 
           header {
                display: flex;
                flex-direction: column;
                gap: 14px;
-               margin-bottom: 36px;
+               margin-bottom: 32px;
           }
 
           .eyebrow {
@@ -85,10 +85,62 @@
 
           .lead {
                margin: 0;
-               max-width: 680px;
+               max-width: 720px;
                font-size: 15px;
                line-height: 1.65;
                color: var(--muted);
+          }
+
+          .experiences {
+               display: grid;
+               grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+               gap: 16px;
+               margin-bottom: 28px;
+          }
+
+          .exp-card {
+               display: flex;
+               align-items: center;
+               justify-content: space-between;
+               gap: 14px;
+               padding: 18px 22px;
+               border-radius: 18px;
+               background: linear-gradient(135deg, rgba(243, 91, 136, 0.12), rgba(114, 92, 255, 0.10));
+               border: 1px solid rgba(255, 255, 255, 0.14);
+               color: inherit;
+               text-decoration: none;
+               backdrop-filter: blur(14px);
+               transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+          }
+
+          .exp-card:hover {
+               transform: translateY(-2px);
+               border-color: rgba(255, 255, 255, 0.34);
+               box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+          }
+
+          .exp-card h3 {
+               margin: 0 0 4px;
+               font-size: 16px;
+               font-weight: 500;
+          }
+
+          .exp-card p {
+               margin: 0;
+               font-size: 12px;
+               line-height: 1.5;
+               color: var(--muted);
+          }
+
+          .exp-arrow {
+               font-size: 12px;
+               letter-spacing: 0.1em;
+               text-transform: uppercase;
+               white-space: nowrap;
+               padding: 7px 13px;
+               border-radius: 999px;
+               background: rgba(255, 255, 255, 0.09);
+               border: 1px solid rgba(255, 255, 255, 0.18);
           }
 
           .toolbar {
@@ -155,7 +207,7 @@
 
           .grid {
                display: grid;
-               grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+               grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
                gap: 20px;
           }
 
@@ -186,7 +238,7 @@
 
           .stage {
                position: relative;
-               height: 208px;
+               height: 202px;
                background: radial-gradient(circle at 50% 52%, rgba(255, 255, 255, 0.03), #020204 78%);
                border-bottom: 1px solid rgba(255, 255, 255, 0.06);
                overflow: hidden;
@@ -312,17 +364,35 @@
                <div class="eyebrow">Nocturne Herbarium · WebGL Point-Lines</div>
                <h1>Choose a Flower to Bloom</h1>
                <p class="lead">
-                    Eight procedural botanical sculptures rendered from hundreds of thousands of WebGL points and gossamer threads.
-                    Every flower awakens from closed buds when opened or refreshed, sways to your cursor breeze, and orbits in 3D.
+                    Fifteen procedural botanical sculptures rendered from hundreds of thousands of WebGL points and gossamer threads.
+                    Every specimen awakens from closed buds when opened or refreshed, reacts to your cursor breeze, and supports Fireflies, Rain, Sumi-e ink print, and ambient sound.
                </p>
           </header>
 
+          <section class="experiences">
+               <a class="exp-card" href="Tour.html">
+                    <div>
+                         <h3>Auto-Play Botanical Tour</h3>
+                         <p>Screensaver mode that blooms through all 15 species automatically with crossfades.</p>
+                    </div>
+                    <span class="exp-arrow">Start Tour →</span>
+               </a>
+               <a class="exp-card" href="Bouquet.html">
+                    <div>
+                         <h3>Custom Bouquet Composer</h3>
+                         <p>Pick any 2–5 species and bloom them together inside a shared 3D vase, arch, or wreath.</p>
+                    </div>
+                    <span class="exp-arrow">Compose →</span>
+               </a>
+          </section>
+
           <div class="toolbar">
                <div class="filters">
-                    <button class="pill active" data-filter="all">All Species (8)</button>
-                    <button class="pill" data-filter="special">Interactive Physics (3)</button>
-                    <button class="pill" data-filter="radial">Radial Blooms (6)</button>
-                    <button class="pill" data-filter="branch">Branch &amp; Vine (2)</button>
+                    <button class="pill active" data-filter="all">All Species (15)</button>
+                    <button class="pill" data-filter="special">Interactive Physics (5)</button>
+                    <button class="pill" data-filter="radial">Radial &amp; Cupped (8)</button>
+                    <button class="pill" data-filter="branch">Branch &amp; Trailing (4)</button>
+                    <button class="pill" data-filter="exotic">Nocturnal &amp; Exotic (4)</button>
                </div>
                <button class="surprise-btn" id="surpriseBtn">Surprise Me ✦</button>
           </div>
@@ -330,99 +400,101 @@
           <section class="grid" id="grid"></section>
 
           <footer>
-               Drag to orbit · Scroll to zoom · Space to pause · R to re-bloom · S to save PNG
+               Drag to orbit · Scroll to zoom · Space pause · R re-bloom · A atmosphere (Still/Fireflies/Rain) · T theme (Night/Twilight/Sumi-e) · M sound · S save PNG
           </footer>
      </main>
 
      <script>
           const FLOWERS = [
                {
-                    id: 'lily-bloom',
-                    file: 'LilyBloom.html',
-                    name: 'Stargazer Lily',
-                    latin: 'Lilium orientalis',
-                    badge: 'Blooming',
-                    tags: ['radial'],
-                    glow: 'rgba(243, 91, 136, 0.24)',
+                    id: 'lily-bloom', file: 'LilyBloom.html', name: 'Stargazer Lily', latin: 'Lilium orientalis',
+                    badge: 'Blooming', tags: ['radial'], glow: 'rgba(243, 91, 136, 0.24)',
                     colors: ['#d11245', '#f25485', '#ffe0eb', '#e6d138'],
                     desc: 'Choreographed three-stage unfolding from ribbed buds into spotted crimson lilies, complete with extending stamens and drifting golden pollen.'
                },
                {
-                    id: 'spider-lily',
-                    file: 'SpiderLily.html',
-                    name: 'Red Spider Lily',
-                    latin: 'Lycoris radiata',
-                    badge: 'Recurve',
-                    tags: ['radial'],
-                    glow: 'rgba(255, 64, 64, 0.24)',
+                    id: 'spider-lily', file: 'SpiderLily.html', name: 'Red Spider Lily', latin: 'Lycoris radiata',
+                    badge: 'Recurve', tags: ['radial', 'exotic'], glow: 'rgba(255, 64, 64, 0.24)',
                     colors: ['#eb0f24', '#ff5747', '#ffae8f', '#ffd142'],
                     desc: 'A five-floret umbel bursting from a papery sheath with fiercely ruffled crimson straps and dramatic sweeping filaments.'
                },
                {
-                    id: 'lotus',
-                    file: 'Lotus.html',
-                    name: 'Sacred Lotus',
-                    latin: 'Nelumbo nucifera',
-                    badge: 'Water & Ripples',
-                    tags: ['radial', 'special'],
-                    glow: 'rgba(255, 165, 200, 0.22)',
+                    id: 'lotus', file: 'Lotus.html', name: 'Sacred Lotus', latin: 'Nelumbo nucifera',
+                    badge: 'Water & Ripples', tags: ['radial', 'special'], glow: 'rgba(255, 165, 200, 0.22)',
                     colors: ['#fffaef', '#ffc7de', '#eb478a', '#d6c73d'],
                     desc: 'Three concentric tiers of spoon-cupped petals opening around a golden seed receptacle above floating pads and animated water ripples.'
                },
                {
-                    id: 'dandelion',
-                    file: 'Dandelion.html',
-                    name: 'Dandelion Clock',
-                    latin: 'Taraxacum officinale',
-                    badge: 'Swipe to Blow',
-                    tags: ['radial', 'special'],
-                    glow: 'rgba(255, 232, 130, 0.22)',
+                    id: 'dandelion', file: 'Dandelion.html', name: 'Dandelion Clock', latin: 'Taraxacum officinale',
+                    badge: 'Swipe to Blow', tags: ['radial', 'special'], glow: 'rgba(255, 232, 130, 0.22)',
                     colors: ['#f5a30a', '#ffe62e', '#ffffff', '#a37a3d'],
                     desc: 'Two-act transformation: blooms into a golden ray flower before morphing into a white seed clock you can swipe away with your cursor.'
                },
                {
-                    id: 'wisteria',
-                    file: 'Wisteria.html',
-                    name: 'Wisteria Cascade',
-                    latin: 'Wisteria floribunda',
-                    badge: 'Top-Down Bloom',
-                    tags: ['branch'],
-                    glow: 'rgba(176, 114, 255, 0.24)',
+                    id: 'wisteria', file: 'Wisteria.html', name: 'Wisteria Cascade', latin: 'Wisteria floribunda',
+                    badge: 'Top-Down Bloom', tags: ['branch'], glow: 'rgba(176, 114, 255, 0.24)',
                     colors: ['#6b24c7', '#bd80f5', '#f5e6ff', '#f5e057'],
                     desc: 'Five pendulous racemes blooming in a top-to-bottom waterfall from royal violet crowns to pale lilac tips along an arched vine.'
                },
                {
-                    id: 'sakura',
-                    file: 'Sakura.html',
-                    name: 'Sakura Branch',
-                    latin: 'Prunus serrulata',
-                    badge: 'Falling Petals',
-                    tags: ['branch', 'special'],
-                    glow: 'rgba(255, 178, 210, 0.24)',
+                    id: 'sakura', file: 'Sakura.html', name: 'Sakura Branch', latin: 'Prunus serrulata',
+                    badge: 'Falling Petals', tags: ['branch', 'special'], glow: 'rgba(255, 178, 210, 0.24)',
                     colors: ['#f03d7a', '#ffc7e0', '#fff5fa', '#fac73d'],
                     desc: 'Gnarled branch carrying notched five-petal blossoms and golden stamen crowns that shed spinning petals into the night wind.'
                },
                {
-                    id: 'passionflower',
-                    file: 'Passionflower.html',
-                    name: 'Passionflower',
-                    latin: 'Passiflora caerulea',
-                    badge: 'Corona & Tendrils',
-                    tags: ['radial'],
-                    glow: 'rgba(98, 146, 255, 0.24)',
+                    id: 'passionflower', file: 'Passionflower.html', name: 'Passionflower', latin: 'Passiflora caerulea',
+                    badge: 'Corona & Tendrils', tags: ['radial', 'exotic'], glow: 'rgba(98, 146, 255, 0.24)',
                     colors: ['#3d0a70', '#ffffff', '#2e7aff', '#c2e047'],
                     desc: 'Intricate radial geometry with ten tepals, eighty-four banded indigo-white corona filaments, five splayed anthers, and coiling tendrils.'
                },
                {
-                    id: 'dahlia',
-                    file: 'Dahlia.html',
-                    name: 'Dahlia Mandala',
-                    latin: 'Dahlia pinnata',
-                    badge: 'Fibonacci Spiral',
-                    tags: ['radial'],
-                    glow: 'rgba(224, 56, 108, 0.24)',
+                    id: 'dahlia', file: 'Dahlia.html', name: 'Dahlia Mandala', latin: 'Dahlia pinnata',
+                    badge: 'Fibonacci Spiral', tags: ['radial'], glow: 'rgba(224, 56, 108, 0.24)',
                     colors: ['#5c0214', '#d61447', '#ffb8d1', '#ffd157'],
                     desc: 'Seventy-eight fluted quill and ray petals arranged in golden-angle phyllotaxis, rippling open in an outer-to-inner mandala wave.'
+               },
+               {
+                    id: 'morning-glory', file: 'MorningGlory.html', name: 'Morning Glory', latin: 'Ipomoea tricolor',
+                    badge: 'Spiral Unfurl', tags: ['branch'], glow: 'rgba(74, 136, 255, 0.24)',
+                    colors: ['#fff5b8', '#478fff', '#2957e0', '#ffffff'],
+                    desc: 'Tightly twisted origami spiral buds that literally unscrew along a twining vine into luminous star-throated trumpets.'
+               },
+               {
+                    id: 'sunflower', file: 'Sunflower.html', name: 'Sunflower', latin: 'Helianthus annuus',
+                    badge: 'Sun-Tracking', tags: ['radial', 'special'], glow: 'rgba(255, 194, 48, 0.24)',
+                    colors: ['#381a08', '#f58a05', '#ffe638', '#ffc433'],
+                    desc: 'Fibonacci-spiral disc of 340 florets ringed by golden rays that smoothly pivot to track your cursor light.'
+               },
+               {
+                    id: 'bird-of-paradise', file: 'BirdOfParadise.html', name: 'Bird of Paradise', latin: 'Strelitzia reginae',
+                    badge: 'Asymmetric Crest', tags: ['exotic'], glow: 'rgba(255, 122, 34, 0.24)',
+                    colors: ['#29752e', '#c21a47', '#ff5205', '#2442f5'],
+                    desc: 'Horizontal canoe-shaped spathe cracking along its seam as blazing-orange sepals and cobalt-blue tongues rise like tropical plumage.'
+               },
+               {
+                    id: 'bleeding-heart', file: 'BleedingHeart.html', name: 'Bleeding Heart', latin: 'Lamprocapnos spectabilis',
+                    badge: 'Hanging Lockets', tags: ['branch'], glow: 'rgba(255, 108, 164, 0.24)',
+                    colors: ['#e01a5c', '#ff8fc2', '#fff5fa', '#e8598a'],
+                    desc: 'Graceful overarching stems strung with seven dangling heart lockets whose split rose pouches reveal glowing white teardrops.'
+               },
+               {
+                    id: 'queen-of-the-night', file: 'QueenOfTheNight.html', name: 'Queen of the Night', latin: 'Epiphyllum oxypetalum',
+                    badge: 'Midnight Bloom', tags: ['radial', 'exotic'], glow: 'rgba(218, 236, 255, 0.22)',
+                    colors: ['#d6b88f', '#f5faf7', '#ffffff', '#fff0ad'],
+                    desc: 'Translucent moon-white inner petals framed by narrow golden starburst rays and a cascade of 64 luminous cream stamens.'
+               },
+               {
+                    id: 'hydrangea', file: 'Hydrangea.html', name: 'Hydrangea Cloud', latin: 'Hydrangea macrophylla',
+                    badge: 'Color Nebula', tags: ['radial'], glow: 'rgba(136, 158, 255, 0.24)',
+                    colors: ['#2e6bf5', '#a385fa', '#ffaddb', '#faf5e0'],
+                    desc: 'Spherical cloud dome of forty-six four-petal florets shifting smoothly across a single cluster from cobalt blue to blush rose.'
+               },
+               {
+                    id: 'venus-flytrap', file: 'VenusFlytrap.html', name: 'Venus Flytrap', latin: 'Dionaea muscipula',
+                    badge: 'Hover to Snap', tags: ['special', 'exotic'], glow: 'rgba(116, 224, 90, 0.22)',
+                    colors: ['#ad0824', '#f52947', '#3d8f29', '#c7e05c'],
+                    desc: 'Three crimson-lined jaw traps with interlocking marginal teeth and trigger hairs—linger your cursor inside an open mouth to make it snap shut.'
                }
           ];
 
@@ -469,7 +541,6 @@
                grid.appendChild(card);
           }
 
-          // Filter pills
           document.querySelectorAll('.pill').forEach(btn => {
                btn.addEventListener('click', () => {
                     document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
@@ -488,11 +559,10 @@
                if (pick) location.href = pick.getAttribute('href');
           });
 
-          // Ambient twinkling star/pollen background
           const amb = document.getElementById('ambient');
           const actx = amb.getContext('2d');
           let aw = 0, ah = 0;
-          const motes = Array.from({ length: 85 }, () => ({
+          const motes = Array.from({ length: 90 }, () => ({
                x: Math.random(), y: Math.random(),
                r: 0.8 + Math.random() * 1.9,
                sp: 0.008 + Math.random() * 0.018,
@@ -507,7 +577,6 @@
           addEventListener('resize', resizeAmb);
           resizeAmb();
 
-          // Procedural point-line flower preview thumbnails
           function drawPreview(p, t) {
                const { ctx, canvas, colors, hovered } = p;
                const w = canvas.width, h = canvas.height;
@@ -525,13 +594,13 @@
                     ctx.fill();
                };
 
-               if (p.id === 'lily-bloom' || p.id === 'lily-original') {
-                    const open = p.id === 'lily-original' ? 1.0 : 0.58 + 0.42 * Math.sin(tt * 0.75);
+               if (p.id === 'lily-bloom') {
+                    const open = 0.58 + 0.42 * Math.sin(tt * 0.75);
                     for (let k = 0; k < 6; k++) {
                          const a = (k / 6) * Math.PI * 2 + Math.sin(tt * 0.4) * 0.06;
                          const len = (52 + (k % 2) * 14) * open * pulse;
-                         for (let i = 0; i < 36; i++) {
-                              const u = i / 35;
+                         for (let i = 0; i < 34; i++) {
+                              const u = i / 33;
                               const spread = Math.sin(u * Math.PI) * 14 * open;
                               const px = cx + Math.cos(a) * len * u - Math.sin(a) * spread * Math.sin(i * 1.9);
                               const py = cy + Math.sin(a) * len * u + Math.cos(a) * spread * Math.sin(i * 1.9);
@@ -549,16 +618,12 @@
                          ctx.lineWidth = isStamen ? 1 : 1.8;
                          ctx.beginPath();
                          ctx.moveTo(cx, cy + 12);
-                         const mx = cx + Math.cos(a) * len * 0.55, my = cy + Math.sin(a) * len * 0.55 - 10;
-                         const ex = cx + Math.cos(a + 0.25) * len, ey = cy + Math.sin(a + 0.25) * len;
-                         ctx.quadraticCurveTo(mx, my, ex, ey);
+                         ctx.quadraticCurveTo(cx + Math.cos(a) * len * 0.55, cy + Math.sin(a) * len * 0.55 - 10, cx + Math.cos(a + 0.25) * len, cy + Math.sin(a + 0.25) * len);
                          ctx.stroke();
-                         if (isStamen) dot(ex, ey, 2.2, colors[3], 0.95);
-                         else for (let s = 0.2; s < 1; s += 0.16) dot(cx + Math.cos(a) * len * s, cy + Math.sin(a) * len * s, 1.4, colors[1], 0.75);
+                         if (isStamen) dot(cx + Math.cos(a + 0.25) * len, cy + Math.sin(a + 0.25) * len, 2.2, colors[3], 0.95);
                     }
                } else if (p.id === 'lotus') {
-                    ctx.strokeStyle = 'rgba(170,215,245,0.22)';
-                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = 'rgba(170,215,245,0.22)'; ctx.lineWidth = 1;
                     for (let r = 0; r < 3; r++) {
                          const rx = 56 + r * 26 + ((tt * 10 + r * 8) % 24);
                          ctx.globalAlpha = 0.28 * (1 - ((tt * 10 + r * 8) % 24) / 24);
@@ -569,82 +634,121 @@
                          for (let i = 0; i < n; i++) {
                               const a = -Math.PI / 2 + (i - (n - 1) / 2) * (0.28 - tier * 0.05);
                               const len = (54 - tier * 8) * pulse;
-                              for (let u = 0.2; u <= 1; u += 0.12) {
-                                   dot(cx + Math.sin(a) * len * u, cy + 24 - Math.cos(a) * len * u, 1.6, colors[tier % 3], 0.65);
-                              }
+                              for (let u = 0.2; u <= 1; u += 0.14) dot(cx + Math.sin(a) * len * u, cy + 24 - Math.cos(a) * len * u, 1.6, colors[tier % 3], 0.65);
                          }
                     }
                     dot(cx, cy + 6, 4, colors[3], 0.85);
                } else if (p.id === 'dandelion') {
-                    const N = 46;
-                    const g = Math.PI * (3 - Math.sqrt(5));
+                    const N = 46, g = Math.PI * (3 - Math.sqrt(5));
                     for (let i = 0; i < N; i++) {
                          const r = Math.sqrt((i + 0.5) / N) * 58 * pulse;
                          const th = i * g + tt * 0.08;
                          const drift = (hovered && th > -0.4 && th < 1.2) ? (Math.sin(tt * 2 + i) * 14 + 18) : 0;
-                         const px = cx + Math.cos(th) * r + drift;
-                         const py = cy + Math.sin(th) * r - drift * 0.6;
+                         const px = cx + Math.cos(th) * r + drift, py = cy + Math.sin(th) * r - drift * 0.6;
                          ctx.strokeStyle = colors[2]; ctx.globalAlpha = 0.38; ctx.lineWidth = 1;
                          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
                          dot(px, py, 2.2, i % 5 === 0 ? colors[1] : colors[2], 0.88);
                     }
                } else if (p.id === 'wisteria') {
                     for (let c = -2; c <= 2; c++) {
-                         const bx = cx + c * 42;
-                         const len = 128 - Math.abs(c) * 20;
+                         const bx = cx + c * 42, len = 128 - Math.abs(c) * 20;
                          for (let i = 0; i < 22; i++) {
                               const u = i / 21;
-                              const px = bx + Math.sin(tt + c + u * 4) * 5 * u + Math.sin(i * 2.4) * (1 - u) * 12;
-                              const py = 24 + u * len;
-                              dot(px, py, (1 - u * 0.5) * 3.0 * pulse, u < 0.35 ? colors[0] : u < 0.75 ? colors[1] : colors[2], 0.82);
+                              dot(bx + Math.sin(tt + c + u * 4) * 5 * u + Math.sin(i * 2.4) * (1 - u) * 12, 24 + u * len, (1 - u * 0.5) * 3.0 * pulse, u < 0.35 ? colors[0] : u < 0.75 ? colors[1] : colors[2], 0.82);
                          }
                     }
                } else if (p.id === 'sakura') {
                     ctx.strokeStyle = 'rgba(130, 88, 78, 0.7)'; ctx.lineWidth = 3; ctx.globalAlpha = 0.85;
                     ctx.beginPath(); ctx.moveTo(40, h - 30); ctx.quadraticCurveTo(cx - 20, cy + 10, w - 45, 48); ctx.stroke();
-                    const pts = [[cx - 58, cy + 12], [cx + 8, cy - 10], [cx + 70, cy - 36]];
-                    for (const [bx, by] of pts) {
+                    for (const [bx, by] of [[cx - 58, cy + 12], [cx + 8, cy - 10], [cx + 70, cy - 36]]) {
                          for (let k = 0; k < 5; k++) {
                               const a = (k / 5) * Math.PI * 2 + tt * 0.12;
-                              for (let u = 0.3; u <= 1; u += 0.18) {
-                                   dot(bx + Math.cos(a) * 22 * u * pulse, by + Math.sin(a) * 22 * u * pulse, 2.1, u < 0.5 ? colors[0] : colors[1], 0.85);
-                              }
+                              for (let u = 0.3; u <= 1; u += 0.18) dot(bx + Math.cos(a) * 22 * u * pulse, by + Math.sin(a) * 22 * u * pulse, 2.1, u < 0.5 ? colors[0] : colors[1], 0.85);
                          }
                          dot(bx, by, 2.4, colors[3], 0.95);
-                    }
-                    for (let m = 0; m < 8; m++) {
-                         const fx = ((tt * 28 + m * 48) % w), fy = ((tt * 22 + m * 37) % h);
-                         dot(fx, fy, 1.8, colors[2], 0.55);
                     }
                } else if (p.id === 'passionflower') {
                     for (let i = 0; i < 10; i++) {
                          const a = (i / 10) * Math.PI * 2 + tt * 0.08;
-                         for (let u = 0.25; u <= 1; u += 0.14) {
-                              dot(cx + Math.cos(a) * 64 * u * pulse, cy + Math.sin(a) * 64 * u * pulse, 2.0, colors[1], 0.36);
-                         }
+                         for (let u = 0.25; u <= 1; u += 0.14) dot(cx + Math.cos(a) * 64 * u * pulse, cy + Math.sin(a) * 64 * u * pulse, 2.0, colors[1], 0.36);
                     }
                     for (let i = 0; i < 40; i++) {
-                         const a = (i / 40) * Math.PI * 2 - tt * 0.1;
-                         const r = 46 * pulse;
-                         ctx.strokeStyle = i % 2 ? colors[2] : colors[0];
-                         ctx.globalAlpha = 0.72; ctx.lineWidth = 1.2;
-                         ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14);
-                         ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke();
-                         dot(cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, 1.3, colors[1], 0.85);
+                         const a = (i / 40) * Math.PI * 2 - tt * 0.1, r = 46 * pulse;
+                         ctx.strokeStyle = i % 2 ? colors[2] : colors[0]; ctx.globalAlpha = 0.72; ctx.lineWidth = 1.2;
+                         ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14); ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke();
                     }
-                    for (let s = 0; s < 5; s++) {
-                         const a = (s / 5) * Math.PI * 2;
-                         dot(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18, 2.6, colors[3], 0.92);
-                    }
+                    for (let s = 0; s < 5; s++) dot(cx + Math.cos((s / 5) * Math.PI * 2) * 18, cy + Math.sin((s / 5) * Math.PI * 2) * 18, 2.6, colors[3], 0.92);
                } else if (p.id === 'dahlia') {
-                    const N = 84;
-                    const g = Math.PI * (3 - Math.sqrt(5));
+                    const N = 84, g = Math.PI * (3 - Math.sqrt(5));
                     for (let i = 0; i < N; i++) {
-                         const frac = i / N;
-                         const r = (8 + 56 * Math.pow(frac, 0.68)) * pulse;
-                         const a = i * g + tt * 0.08;
-                         const col = frac < 0.28 ? colors[0] : frac < 0.72 ? colors[1] : colors[2];
-                         dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.4 + frac * 1.7, col, 0.45 + 0.5 * frac);
+                         const frac = i / N, r = (8 + 56 * Math.pow(frac, 0.68)) * pulse, a = i * g + tt * 0.08;
+                         dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.4 + frac * 1.7, frac < 0.28 ? colors[0] : frac < 0.72 ? colors[1] : colors[2], 0.45 + 0.5 * frac);
+                    }
+               } else if (p.id === 'morning-glory') {
+                    for (let r = 10; r <= 62; r += 8) {
+                         const segs = 28;
+                         for (let i = 0; i < segs; i++) {
+                              const a = (i / segs) * Math.PI * 2 + (1 - r / 62) * Math.sin(tt * 0.7) * 0.8;
+                              const star = 1 + 0.08 * Math.cos(5 * a);
+                              dot(cx + Math.cos(a) * r * star * pulse, cy + Math.sin(a) * r * star * pulse, 1.8, r < 22 ? colors[0] : r < 44 ? colors[1] : colors[2], 0.75);
+                         }
+                    }
+               } else if (p.id === 'sunflower') {
+                    for (let i = 0; i < 24; i++) {
+                         const a = (i / 24) * Math.PI * 2 + tt * 0.05;
+                         for (let u = 0.45; u <= 1; u += 0.14) dot(cx + Math.cos(a) * 72 * u * pulse, cy + Math.sin(a) * 72 * u * pulse, 2.0, colors[2], 0.85);
+                    }
+                    const g = Math.PI * (3 - Math.sqrt(5));
+                    for (let i = 0; i < 42; i++) {
+                         const r = Math.sqrt(i / 42) * 32, a = i * g;
+                         dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2.0, i > 26 ? colors[3] : colors[0], 0.9);
+                    }
+               } else if (p.id === 'bird-of-paradise') {
+                    ctx.strokeStyle = colors[0]; ctx.lineWidth = 5; ctx.globalAlpha = 0.85;
+                    ctx.beginPath(); ctx.moveTo(cx - 56, cy + 28); ctx.quadraticCurveTo(cx + 10, cy + 22, cx + 66, cy + 6); ctx.stroke();
+                    for (let b = 0; b < 4; b++) {
+                         const ang = -1.6 + b * 0.34;
+                         for (let u = 0; u <= 1; u += 0.12) dot(cx - 10 + b * 14 + Math.cos(ang) * 58 * u * pulse, cy + 16 + Math.sin(ang) * 58 * u * pulse, 2.2, colors[2], 0.86);
+                    }
+                    for (let u = 0; u <= 1; u += 0.12) dot(cx + u * 54 * pulse, cy + 14 - u * 26 * pulse, 2.4, colors[3], 0.92);
+               } else if (p.id === 'bleeding-heart') {
+                    ctx.strokeStyle = colors[3]; ctx.lineWidth = 2; ctx.globalAlpha = 0.75;
+                    ctx.beginPath(); ctx.moveTo(cx - 88, cy + 44); ctx.quadraticCurveTo(cx - 20, cy - 58, cx + 88, cy - 28); ctx.stroke();
+                    for (let h = 0; h < 4; h++) {
+                         const hx = cx - 44 + h * 34, hy = cy - 16 + h * 4, sc = 1 - h * 0.14;
+                         dot(hx - 6 * sc, hy + 14 * sc, 6 * sc * pulse, colors[0], 0.85);
+                         dot(hx + 6 * sc, hy + 14 * sc, 6 * sc * pulse, colors[1], 0.85);
+                         dot(hx, hy + 26 * sc, 3.2 * sc, colors[2], 0.95);
+                    }
+               } else if (p.id === 'queen-of-the-night') {
+                    for (let i = 0; i < 18; i++) {
+                         const a = (i / 18) * Math.PI * 2 + tt * 0.05;
+                         for (let u = 0.2; u <= 1; u += 0.14) dot(cx + Math.cos(a) * 74 * u * pulse, cy + Math.sin(a) * 74 * u * pulse, 1.6, colors[0], 0.55);
+                    }
+                    for (let i = 0; i < 10; i++) {
+                         const a = (i / 10) * Math.PI * 2 - tt * 0.04;
+                         for (let u = 0.2; u <= 1; u += 0.14) dot(cx + Math.cos(a) * 52 * u * pulse, cy + Math.sin(a) * 52 * u * pulse, 2.4, colors[2], 0.85);
+                    }
+                    for (let i = 0; i < 16; i++) dot(cx + Math.cos((i / 16) * Math.PI * 2) * 20, cy + Math.sin((i / 16) * Math.PI * 2) * 20, 1.8, colors[3], 0.9);
+               } else if (p.id === 'hydrangea') {
+                    const N = 34, g = Math.PI * (3 - Math.sqrt(5));
+                    for (let i = 0; i < N; i++) {
+                         const r = Math.sqrt((i + 0.5) / N) * 56 * pulse, a = i * g + tt * 0.06;
+                         const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+                         const col = px < cx - 10 ? colors[0] : px > cx + 12 ? colors[2] : colors[1];
+                         dot(px, py, 5.2, col, 0.72);
+                         dot(px, py, 1.6, colors[3], 0.92);
+                    }
+               } else if (p.id === 'venus-flytrap') {
+                    const snap = 0.55 + 0.45 * Math.sin(tt * (hovered ? 2.4 : 1.0));
+                    for (let side = -1; side <= 1; side += 2) {
+                         for (let u = -1; u <= 1; u += 0.22) {
+                              const x = cx + u * 44, y = cy + 16 - Math.cos(u * 1.1) * 12;
+                              const lx = x + side * 26 * snap * (1 - Math.abs(u) * 0.2), ly = y - 34 * (1 - 0.55 * snap);
+                              dot(lx, ly, 4.5, colors[1], 0.82);
+                              ctx.strokeStyle = colors[3]; ctx.globalAlpha = 0.75; ctx.lineWidth = 1.4;
+                              ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - side * 8, ly - 10); ctx.stroke();
+                         }
                     }
                }
                ctx.globalAlpha = 1;

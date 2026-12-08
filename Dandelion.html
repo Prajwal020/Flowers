@@ -247,7 +247,7 @@
                     return `${pal.name} · ${left} Seeds Remaining`;
                },
                onReset: resetSeeds,
-               onFrame: ({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse, state, B, gl }) => {
+               onFrame: ({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse, state, B, gl, sound }) => {
                     if (!state || !B.extra || bloom < 0.65) return;
                     const raw = B.extra.builder.raw();
                     const speed = Math.hypot(mouse.vx, mouse.vy);
@@ -264,6 +264,7 @@
                               const sy = ((qy + yOff) * fVal * zoom) / w;
                               if (Math.hypot(sx - mouse.ndcX, sy - mouse.ndcY) < 0.24) {
                                    s.blown = true;
+                                   if (sound && Math.random() < 0.28) sound.chime(-1, 0.035);
                                    s.vel = [mouse.vx * 1.1 + s.dir[0] * 0.4 + rnd(-0.15, 0.15), -mouse.vy * 1.1 + 0.45 + rnd(0, 0.35), rnd(-0.25, 0.25)];
                               }
                          }

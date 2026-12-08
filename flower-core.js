@@ -166,7 +166,100 @@
           }
      }
 
+     function buildAtmosphere() {
+          const FIRE = makeBufBuilder(340);
+          const RAIN = makeBufBuilder(960);
+          for (let i = 0; i < 320; i++) {
+               const p0 = [rnd(-2.4, 2.4), rnd(-2.0, 2.0), rnd(-1.5, 1.5)];
+               const drift = [rnd(-0.4, 0.4), rnd(-0.2, 0.5), rnd(-0.3, 0.3)];
+               const amp = [rnd(0.12, 0.32), rnd(0.08, 0.22), rnd(0.12, 0.32)];
+               const col = mix3([1.0, 0.86, 0.34], [0.76, 1.0, 0.42], rand());
+               FIRE.put(p0, drift, amp, col, col, [0, 0, 0], [rand(), 0, rand(), -4.0]);
+          }
+          for (let i = 0; i < 460; i++) {
+               const p0 = [rnd(-2.6, 2.8), rnd(1.9, 2.6), rnd(-1.6, 1.4)];
+               const len = rnd(0.16, 0.34);
+               const drop = [-0.045 * len, -len, 0.0];
+               const col = [0.68, 0.80, 0.96];
+               const sd = rand(), ph = rand();
+               RAIN.put(p0, drop, [0, 0, 0], col, col, [0, 0, 0], [sd, 0, ph, -5.0]);
+               RAIN.put(p0, drop, [0, 0, 0], col, col, [0, 0, 0], [sd, 1, ph, -5.0]);
+          }
+          return { FIRE, RAIN };
+     }
+
+     // Subtle opt-in Web Audio pentatonic chimes + wind shimmer
+     function createSoundEngine() {
+          let ctx = null, master = null, windGain = null, on = false;
+          const notes = [293.66, 349.23, 440.00, 523.25, 659.25, 783.99, 880.00];
+          function ensure() {
+               if (ctx) return;
+               const AC = window.AudioContext || window.webkitAudioContext;
+               if (!AC) return;
+               ctx = new AC();
+               master = ctx.createGain();
+               master.gain.value = 0.0;
+               master.connect(ctx.destination);
+
+               // Soft filtered wind layer
+               const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+               const ch = buf.getChannelData(0);
+               let last = 0;
+               for (let i = 0; i < ch.length; i++) {
+                    last = (last + 0.035 * (Math.random() * 2 - 1)) / 1.035;
+                    ch[i] = last * 3.0;
+               }
+               const src = ctx.createBufferSource();
+               src.buffer = buf;
+               src.loop = true;
+               const flt = ctx.createBiquadFilter();
+               flt.type = 'bandpass';
+               flt.frequency.value = 420;
+               flt.Q.value = 2.4;
+               windGain = ctx.createGain();
+               windGain.gain.value = 0.06;
+               src.connect(flt);
+               flt.connect(windGain);
+               windGain.connect(master);
+               src.start();
+          }
+          function chime(idx = -1, vol = 0.10) {
+               if (!on || !ctx) return;
+               const now = ctx.currentTime;
+               const freq = notes[idx >= 0 ? idx % notes.length : ((Math.random() * notes.length) | 0)];
+               const osc = ctx.createOscillator();
+               const g = ctx.createGain();
+               osc.type = 'sine';
+               osc.frequency.setValueAtTime(freq, now);
+               g.gain.setValueAtTime(0.0001, now);
+               g.gain.exponentialRampToValueAtTime(vol, now + 0.04);
+               g.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+               osc.connect(g);
+               g.connect(master);
+               osc.start(now);
+               osc.stop(now + 2.5);
+          }
+          return {
+               toggle() {
+                    ensure();
+                    if (!ctx) return false;
+                    if (ctx.state === 'suspended') ctx.resume();
+                    on = !on;
+                    master.gain.setTargetAtTime(on ? 0.45 : 0.0, ctx.currentTime, 0.15);
+                    if (on) chime(2, 0.11);
+                    return on;
+               },
+               updateWind(speed) {
+                    if (!on || !ctx || !windGain) return;
+                    windGain.gain.setTargetAtTime(0.04 + clamp(speed, 0, 1.5) * 0.14, ctx.currentTime, 0.1);
+               },
+               chime,
+               isOn: () => on
+          };
+     }
+
      function buildHUD(cfg, palettes) {
+          if (location.search.includes('embed=1')) document.body.classList.add('embed-mode');
           const hud = document.createElement('div');
           hud.className = 'hud';
           hud.id = 'hud';
@@ -184,7 +277,7 @@
                          <div class="sub" id="statusText">${cfg.latin || ''}</div>
                     </div>
                </div>
-               <div class="hint">${cfg.hint || 'Drag to orbit · Scroll to zoom<br>Click for pulse · R re-bloom · H hide UI'}</div>
+               <div class="hint">${cfg.hint || 'Drag to orbit · Scroll to zoom · Double-click reset<br>Click pulse · R re-bloom · A atmo · T theme · H UI'}</div>
                <div class="dock active" id="dock">
                     <button class="btn primary" id="rebloomBtn" title="Replay bloom (R)">Re-bloom</button>
                     <button class="btn" id="pauseBtn" title="Pause / Resume (Space)">Pause</button>
@@ -196,6 +289,9 @@
                     <div class="sep"></div>
                     <div class="palettes" title="Botanical variety">${swatches}</div>
                     <div class="sep"></div>
+                    <button class="btn" id="atmoBtn" title="Cycle atmosphere (A)">Still</button>
+                    <button class="btn" id="themeBtn" title="Cycle theme (T)">Night</button>
+                    <button class="btn" id="soundBtn" title="Toggle generative sound (M)">Sound</button>
                     <button class="btn" id="snapBtn" title="Save snapshot (S)">Save</button>
                </div>
           `;
@@ -208,6 +304,9 @@
                statusText: document.getElementById('statusText'),
                pauseBtn: document.getElementById('pauseBtn'),
                rebloomBtn: document.getElementById('rebloomBtn'),
+               atmoBtn: document.getElementById('atmoBtn'),
+               themeBtn: document.getElementById('themeBtn'),
+               soundBtn: document.getElementById('soundBtn'),
                snapBtn: document.getElementById('snapBtn')
           };
      }
@@ -216,7 +315,7 @@
 attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
 attribute vec4 aSF;
 uniform mat3 uR;
-uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff;
+uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk;
 uniform vec2 uMouseNDC, uMouseVel;
 varying vec4 vC;
 varying float vMode;
@@ -235,11 +334,52 @@ vec3 bloomPos(vec3 p0, vec3 p1, vec3 p2, float b){
   return inv * inv * p0 + 2.0 * inv * b * ctrl + b * b * p2;
 }
 
+vec3 toInk(vec3 c) {
+  float lum = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 chroma = c - lum;
+  float baseLum = mix(0.66, 0.13, smoothstep(0.05, 1.0, lum));
+  return clamp(vec3(baseLum) + chroma * 0.72, 0.04, 0.78);
+}
+
 void main(){
   float s = aSF.x;
   float tip = aSF.y;
   float delay = aSF.z;
   float uCoord = aSF.w;
+
+  // Atmosphere: Rain streaks (-5.0)
+  if (uCoord < -4.5) {
+    float fall = fract(uT * (0.45 + 0.35 * s) + delay);
+    vec3 p = aPos0 + vec3(-0.32, -4.5, 0.0) * fall + aPos1 * tip;
+    vec3 q = uR * p;
+    float w = 6.0 - q.z;
+    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+    gl_PointSize = 1.0;
+    vec3 col = mix(aCol1, vec3(0.22, 0.28, 0.36), uInk);
+    vC = vec4(col, uAlpha * sin(fall * 3.14159));
+    vMode = 1.0;
+    return;
+  }
+
+  // Atmosphere: Blinking Fireflies (-4.0)
+  if (uCoord < -3.5) {
+    float life = fract(uT * 0.035 + s * 15.1);
+    vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
+    p += 0.14 * flow(p * 1.1, uT * 0.8);
+    vec3 q = uR * p;
+    float w = 6.0 - q.z;
+    vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
+    float md = length(sp - uMouseNDC);
+    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 10.0) * 0.35;
+    w = 6.0 - q.z;
+    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
+    float blink = pow(0.5 + 0.5 * sin(uT * (1.7 + s * 2.1) + delay * 40.0), 2.5);
+    gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
+    vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
+    vC = vec4(col, uAlpha * (0.12 + 0.88 * blink) * sin(life * 3.14159));
+    vMode = 2.0;
+    return;
+  }
 
   if (uCoord < -0.5) {
     // Floating pollen / falling petals / ambient spores
@@ -268,7 +408,9 @@ void main(){
     float fade = sin(life * 3.14159);
     float pScale = isPetal > 0.5 ? 3.2 : mix(1.4, 2.2, isAmbient);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * pScale * (0.65 + 0.55 * s);
-    vC = vec4(aCol1 * (1.0 + 0.35 * uPulse), uAlpha * vis * fade * mix(0.92, 0.48, isAmbient - isPetal * 0.4));
+    vec3 col = aCol1 * (1.0 + 0.35 * uPulse);
+    col = mix(col, toInk(col), uInk);
+    vC = vec4(col, uAlpha * vis * fade * mix(0.92, 0.48, isAmbient - isPetal * 0.4));
     vMode = isPetal > 0.5 ? 3.0 + fract(uT * 0.16 + s * 7.3) : 2.0;
     return;
   }
@@ -282,7 +424,8 @@ void main(){
     float w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
     gl_PointSize = 1.0;
-    vC = vec4(aCol1, uAlpha * sin(ripplePhase * 3.14159) * smoothstep(0.05, 0.4, uBloom));
+    vec3 col = mix(aCol1, toInk(aCol1), uInk);
+    vC = vec4(col, uAlpha * sin(ripplePhase * 3.14159) * smoothstep(0.05, 0.4, uBloom));
     vMode = 1.0;
     return;
   }
@@ -324,6 +467,7 @@ void main(){
   float openingGlow = sin(raw * 3.14159) * 0.22;
   float pulseGlow = uPulse * 0.25 * (0.5 + 0.5 * sin(uCoord * 6.0 + s * 10.0));
   col = min(vec3(1.0), col * (1.0 + openingGlow + pulseGlow));
+  col = mix(col, toInk(col), uInk);
 
   vC = vec4(col, uAlpha * (1.0 - 0.45 * tip));
   vMode = 1.0;
@@ -367,6 +511,7 @@ void main(){
           const ui = buildHUD(cfg, cfg.palettes);
           const palKeys = Object.keys(cfg.palettes);
           let currentPalette = cfg.palettes[palKeys[0]];
+          const sound = createSoundEngine();
 
           function sh(type, src) {
                const s = gl.createShader(type);
@@ -385,7 +530,7 @@ void main(){
                const loc = {};
                for (const n of ['aPos0', 'aPos1', 'aPos2', 'aCol0', 'aCol1', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(p, n);
                const U = {};
-               for (const n of ['uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom', 'uPulse', 'uDur', 'uYOff', 'uMouseNDC', 'uMouseVel']) U[n] = gl.getUniformLocation(p, n);
+               for (const n of ['uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom', 'uPulse', 'uDur', 'uYOff', 'uInk', 'uMouseNDC', 'uMouseVel', 'uCustom']) U[n] = gl.getUniformLocation(p, n);
                return { p, loc, U };
           }
           const progPts = makeProg(FS_PTS);
@@ -399,6 +544,12 @@ void main(){
                gl.bufferData(gl.ARRAY_BUFFER, builder.data(), usage);
                return { b, n: builder.count(), builder };
           }
+          const atmoBuilt = buildAtmosphere();
+          const atmoBufs = {
+               fire: uploadBuf(atmoBuilt.FIRE),
+               rain: uploadBuf(atmoBuilt.RAIN)
+          };
+
           function rebuildBuffers() {
                if (B) {
                     gl.deleteBuffer(B.pts.b);
@@ -447,11 +598,19 @@ void main(){
           addEventListener('resize', resize);
           resize();
 
+          const THEMES = [
+               { name: 'Night', bg: [0, 0, 0], ink: 0.0 },
+               { name: 'Twilight', bg: [0.024, 0.032, 0.095], ink: 0.0 },
+               { name: 'Sumi-e', bg: [0.955, 0.935, 0.890], ink: 1.0 }
+          ];
+          const ATMOS = ['Still', 'Fireflies', 'Rain'];
+          let themeIdx = 0, atmoIdx = 0;
+
           const mouse = { x: 0, y: 0, tx: 0, ty: 0, ndcX: 0, ndcY: 0, vx: 0, vy: 0 };
           const orbit = { yaw: cfg.initYaw || 0, pitch: cfg.initPitch || 0, tYaw: cfg.initYaw || 0, tPitch: cfg.initPitch || 0, dragging: false, lx: 0, ly: 0, downX: 0, downY: 0 };
           let zoom = cfg.initZoom || 1.0, tZoom = cfg.initZoom || 1.0;
           let paused = false, scrubbing = false;
-          let t = 0, bloom = 0, pulse = 0;
+          let t = 0, bloom = 0, pulse = 0, nextChime = 0.15;
           const bloomDuration = cfg.bloomDuration || 6.4;
           const morphDur = cfg.morphDur || 0.38;
           const yOff = cfg.yOff !== undefined ? cfg.yOff : 0.15;
@@ -468,11 +627,28 @@ void main(){
           function triggerBloom() {
                bloom = 0;
                pulse = 0;
+               nextChime = 0.15;
                if (cfg.onReset) cfg.onReset(dynamicState, B, gl);
                if (paused) {
                     paused = false;
                     ui.pauseBtn.textContent = 'Pause';
                }
+               wakeDock();
+          }
+
+          function cycleAtmo() {
+               atmoIdx = (atmoIdx + 1) % ATMOS.length;
+               ui.atmoBtn.textContent = ATMOS[atmoIdx];
+               ui.atmoBtn.classList.toggle('on', atmoIdx !== 0);
+               wakeDock();
+          }
+
+          function cycleTheme() {
+               themeIdx = (themeIdx + 1) % THEMES.length;
+               const th = THEMES[themeIdx];
+               ui.themeBtn.textContent = th.name;
+               document.body.classList.toggle('ink-mode', th.ink > 0.5);
+               ui.themeBtn.classList.toggle('on', themeIdx !== 0);
                wakeDock();
           }
 
@@ -503,6 +679,7 @@ void main(){
                orbit.dragging = false;
                if (Math.hypot(e.clientX - orbit.downX, e.clientY - orbit.downY) < 6) {
                     pulse = 1.0;
+                    sound.chime(-1, 0.12);
                }
           });
           cv.addEventListener('wheel', e => {
@@ -522,6 +699,14 @@ void main(){
           ui.pauseBtn.addEventListener('click', () => {
                paused = !paused;
                ui.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+               wakeDock();
+          });
+          ui.atmoBtn.addEventListener('click', cycleAtmo);
+          ui.themeBtn.addEventListener('click', cycleTheme);
+          ui.soundBtn.addEventListener('click', () => {
+               const on = sound.toggle();
+               ui.soundBtn.classList.toggle('on', on);
+               ui.soundBtn.textContent = on ? 'Sound On' : 'Sound';
                wakeDock();
           });
           ui.bloomRange.addEventListener('input', () => {
@@ -562,10 +747,16 @@ void main(){
                     ui.hud.classList.toggle('hidden');
                } else if (e.key === 's' || e.key === 'S') {
                     ui.snapBtn.click();
+               } else if (e.key === 'a' || e.key === 'A') {
+                    cycleAtmo();
+               } else if (e.key === 't' || e.key === 'T') {
+                    cycleTheme();
+               } else if (e.key === 'm' || e.key === 'M') {
+                    ui.soundBtn.click();
                }
           });
 
-          function setUniforms(U, R, asp, fVal, psVal, hairVal) {
+          function setUniforms(U, R, asp, fVal, psVal, hairVal, inkVal) {
                gl.uniformMatrix3fv(U.uR, false, R);
                gl.uniform1f(U.uT, t);
                gl.uniform1f(U.uBloom, bloom);
@@ -577,8 +768,11 @@ void main(){
                gl.uniform1f(U.uPulse, pulse);
                gl.uniform1f(U.uDur, morphDur);
                gl.uniform1f(U.uYOff, yOff);
+               gl.uniform1f(U.uInk, inkVal);
                gl.uniform2f(U.uMouseNDC, mouse.ndcX, mouse.ndcY);
                gl.uniform2f(U.uMouseVel, mouse.vx, mouse.vy);
+               const cu = (dynamicState && dynamicState.custom) || [0, 0, 0, 0];
+               if (U.uCustom) gl.uniform4f(U.uCustom, cu[0], cu[1], cu[2], cu[3]);
           }
 
           function frameLoop(now) {
@@ -588,6 +782,10 @@ void main(){
                     t += dt;
                     if (!scrubbing && bloom < 1.0) {
                          bloom = Math.min(1.0, bloom + dt / bloomDuration);
+                         if (bloom >= nextChime) {
+                              sound.chime(Math.floor(nextChime * 7), 0.08);
+                              nextChime += 0.24;
+                         }
                     }
                }
                pulse = Math.max(0, pulse - dt * 1.15);
@@ -596,6 +794,7 @@ void main(){
                mouse.y += (mouse.ty - mouse.y) * 0.05;
                mouse.vx *= Math.pow(0.04, dt);
                mouse.vy *= Math.pow(0.04, dt);
+               sound.updateWind(Math.hypot(mouse.vx, mouse.vy));
                orbit.yaw += (orbit.tYaw - orbit.yaw) * 0.07;
                orbit.pitch += (orbit.tPitch - orbit.pitch) * 0.07;
                zoom += (tZoom - zoom) * 0.08;
@@ -610,8 +809,9 @@ void main(){
                               : bloom < 0.98 ? `${currentPalette.name} · Blooming`
                                    : `${currentPalette.name} · Full Bloom`);
 
-               const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.22 + orbit.yaw;
-               const ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.12 + orbit.pitch;
+               const track = cfg.trackMouse || 0;
+               const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * (0.22 + track) + orbit.yaw;
+               const ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * (0.12 + track * 0.6) + orbit.pitch;
                const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
                const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
                const asp = cv.width / cv.height;
@@ -620,17 +820,19 @@ void main(){
                const hairVal = 1.0 + 0.45 * Math.sin(t * 0.55);
 
                if (cfg.onFrame && !paused) {
-                    cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse, state: dynamicState, B, gl });
+                    cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse, state: dynamicState, B, gl, sound });
                }
 
+               const theme = THEMES[themeIdx];
+               const inkVal = theme.ink;
                gl.depthMask(true);
-               gl.clearColor(0, 0, 0, 1);
+               gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                gl.enable(gl.DEPTH_TEST);
                gl.depthFunc(gl.LEQUAL);
 
                gl.useProgram(progPts.p);
-               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal);
+               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal);
                gl.disable(gl.BLEND);
                gl.depthMask(true);
                gl.uniform1f(progPts.U.uAlpha, 1.0);
@@ -641,12 +843,13 @@ void main(){
                }
 
                gl.useProgram(progLine.p);
-               setUniforms(progLine.U, R, asp, fVal, psVal, hairVal);
+               setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, inkVal);
                gl.enable(gl.BLEND);
                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
                gl.depthMask(false);
                if (B.conn.n > 0) {
-                    gl.uniform1f(progLine.U.uAlpha, cfg.connAlpha !== undefined ? cfg.connAlpha : (0.07 + 0.14 * smooth(0.15, 0.9, bloom)));
+                    const baseConn = cfg.connAlpha !== undefined ? cfg.connAlpha : (0.07 + 0.14 * smooth(0.15, 0.9, bloom));
+                    gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? baseConn * 1.15 : baseConn);
                     gl.uniform1f(progLine.U.uBias, 0.0);
                     bind(B.conn, progLine.loc);
                     gl.drawArrays(gl.LINES, 0, B.conn.n);
@@ -666,15 +869,27 @@ void main(){
                          gl.drawArrays(cfg.extraMode === 'POINTS' ? gl.POINTS : gl.LINES, 0, B.extra.n);
                     }
                }
+               if (atmoIdx === 2) {
+                    gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? 0.34 : 0.28);
+                    gl.uniform1f(progLine.U.uBias, 0.006);
+                    bind(atmoBufs.rain, progLine.loc);
+                    gl.drawArrays(gl.LINES, 0, atmoBufs.rain.n);
+               }
 
+               gl.useProgram(progPts.p);
+               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal);
+               gl.blendFunc(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
                if (B.pollen.n > 0) {
-                    gl.useProgram(progPts.p);
-                    setUniforms(progPts.U, R, asp, fVal, psVal, hairVal);
-                    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-                    gl.uniform1f(progPts.U.uAlpha, 0.85);
+                    gl.uniform1f(progPts.U.uAlpha, inkVal > 0.5 ? 0.72 : 0.85);
                     gl.uniform1f(progPts.U.uBias, 0.006);
                     bind(B.pollen, progPts.loc);
                     gl.drawArrays(gl.POINTS, 0, B.pollen.n);
+               }
+               if (atmoIdx === 1) {
+                    gl.uniform1f(progPts.U.uAlpha, 0.92);
+                    gl.uniform1f(progPts.U.uBias, 0.008);
+                    bind(atmoBufs.fire, progPts.loc);
+                    gl.drawArrays(gl.POINTS, 0, atmoBufs.fire.n);
                }
 
                requestAnimationFrame(frameLoop);
