@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Wisteria Cascade — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+
+          const PALETTES = {
+               fuji: {
+                    name: 'Fuji Lavender', swatch: 'radial-gradient(circle at 35% 35%, #ecd6ff, #6226b5)',
+                    deep: [0.42, 0.14, 0.78], mid: [0.74, 0.50, 0.96], pale: [0.96, 0.90, 1.0],
+                    bud: [0.44, 0.54, 0.28], nectar: [0.96, 0.88, 0.34],
+                    leafA: [0.12, 0.32, 0.10], leafB: [0.34, 0.56, 0.18],
+                    vine: [0.28, 0.22, 0.16], pollen: [0.98, 0.88, 1.0], spore: [0.80, 0.62, 1.0]
+               },
+               shiro: {
+                    name: 'White Cascade', swatch: 'radial-gradient(circle at 35% 35%, #ffffff, #aebfc4)',
+                    deep: [0.84, 0.88, 0.92], mid: [0.96, 0.98, 1.0], pale: [1.0, 1.0, 1.0],
+                    bud: [0.48, 0.62, 0.34], nectar: [0.82, 0.90, 0.36],
+                    leafA: [0.10, 0.30, 0.12], leafB: [0.30, 0.52, 0.22],
+                    vine: [0.26, 0.22, 0.18], pollen: [1.0, 0.98, 0.86], spore: [0.86, 0.96, 1.0]
+               },
+               rosea: {
+                    name: 'Rose Wisteria', swatch: 'radial-gradient(circle at 35% 35%, #ffd6eb, #ba3472)',
+                    deep: [0.76, 0.16, 0.46], mid: [0.96, 0.52, 0.74], pale: [1.0, 0.88, 0.94],
+                    bud: [0.46, 0.52, 0.28], nectar: [0.98, 0.86, 0.36],
+                    leafA: [0.12, 0.30, 0.10], leafB: [0.32, 0.50, 0.18],
+                    vine: [0.28, 0.20, 0.16], pollen: [1.0, 0.82, 0.90], spore: [1.0, 0.62, 0.82]
+               },
+               indigo: {
+                    name: 'Midnight Iris', swatch: 'radial-gradient(circle at 35% 35%, #9ec2ff, #1e288f)',
+                    deep: [0.20, 0.22, 0.76], mid: [0.46, 0.58, 0.98], pale: [0.84, 0.92, 1.0],
+                    bud: [0.28, 0.44, 0.36], nectar: [0.58, 0.94, 0.84],
+                    leafA: [0.08, 0.26, 0.18], leafB: [0.22, 0.44, 0.30],
+                    vine: [0.22, 0.20, 0.24], pollen: [0.68, 0.94, 1.0], spore: [0.56, 0.74, 1.0]
+               }
+          };
+
+          function addPeaBlossom(PTS, HAIR, surfSamples, center, axis, scale, tDown, C, delay) {
+               const fr = frame(center, axis);
+               // Banner petal (upper wide standard) + 2 folded lateral wing petals
+               const parts = [
+                    { az: 0.0, L: 0.24 * scale, W: 0.18 * scale, phi2: 1.05, a2: 0.45, k2: -0.25, nPts: 720, banner: true },
+                    { az: 2.25, L: 0.20 * scale, W: 0.08 * scale, phi2: 0.68, a2: 0.15, k2: -0.45, nPts: 420, banner: false },
+                    { az: -2.25, L: 0.20 * scale, W: 0.08 * scale, phi2: 0.68, a2: 0.15, k2: -0.45, nPts: 420, banner: false }
+               ];
+
+               for (const pt of parts) {
+                    const o2 = { L: pt.L, W: pt.W, az: pt.az, r0: 0.02, phi0: pt.phi2, a1: pt.a2, a2: 0.1, tw: 0, bend: 0, k: pt.k2, ruf: 0.06, fr: 14, ph: 0, keel: 0.04 };
+                    const o0 = { ...o2, L: pt.L * 0.62, W: pt.W * 0.55, phi0: 0.26, a1: -0.52, a2: 0, k: -0.55, ruf: 0.01 };
+                    const o1 = { ...o2, L: pt.L * 0.84, W: pt.W * 0.80, phi0: (o0.phi0 + o2.phi0) * 0.5, a1: 0.0, k: -0.38 };
+                    const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+
+                    for (let i = 0; i < pt.nPts; i++) {
+                         const u = rand(), v = rnd(-1, 1);
+                         const [P0, nl0] = S0.normalAt(u, v);
+                         const P1 = S1.pos(u, v);
+                         const [P2, nl2] = S2.normalAt(u, v);
+                         const W0 = fr.pt(P0), W1 = fr.pt(P1), W2 = fr.pt(P2);
+                         let n2 = fr.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+                         let n0 = fr.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
+
+                         const baseCol = mix3(C.deep, C.mid, smooth(0.15, 0.85, tDown));
+                         let c1 = mix3(baseCol, C.pale, smooth(0.45, 1.0, u) * (0.4 + 0.5 * tDown));
+                         if (pt.banner && u < 0.35 && Math.abs(v) < 0.32) c1 = mix3(c1, C.nectar, (1 - u / 0.35) * 0.75);
+                         if (!pt.banner) c1 = mix3(c1, C.deep, 0.38);
+
+                         const c0 = mix3(C.bud, baseCol, smooth(0.35, 0.95, u) * (1 - tDown * 0.5));
+                         const grain = rnd(0.84, 1.18) * (rand() < 0.04 ? 1.45 : 1.0);
+                         const sh2 = (0.42 + 0.74 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
+                         const sh0 = (0.36 + 0.68 * Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2])) * grain;
+                         PTS.put(W0, W1, W2, c0.map(x => Math.min(1, x * sh0)), c1.map(x => Math.min(1, x * sh2)), [0, 0, 0], [rand(), 0, delay + u * 0.04, u]);
+                         if (i % 35 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay, u });
+                    }
+
+                    for (let i = 0; i < 36; i++) {
+                         const u = 0.2 + 0.8 * rand(), v = rand() < 0.5 ? -1 : 1;
+                         const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
+                         const V = fr.dir(norm([rnd(-0.4, 0.4), rnd(-0.4, 0.4), 1])).map(x => x * pt.L * rnd(0.06, 0.14));
+                         const hs = rand();
+                         HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.bud, C.mid, V, [hs, 0, delay, u]);
+                         HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.pale, C.pale, V, [hs, 1, delay, u]);
+                    }
+               }
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(340000);
+               const HAIR = makeBufBuilder(28000);
+               const CONN = makeBufBuilder(9000);
+               const POLLEN = makeBufBuilder(2000);
+               const surfSamples = [];
+
+               // Overhead gnarled woody vine arching across top of frame
+               addStemCurve(PTS, surfSamples, [-2.2, 1.48, -0.35], [-2.2, 1.50, -0.35], [-2.2, 1.52, -0.35],
+                    [0.1, 1.78, 0.12], [0.1, 1.80, 0.14], [0.1, 1.82, 0.15], [2.1, 1.28, -0.2], 0.055, 6500, C.vine, 0.0);
+
+               // Feathery leaf sprays along the top vine
+               for (let s = 0; s < 6; s++) {
+                    const lx = -1.55 + s * 0.62, ly = 1.52 - Math.abs(lx) * 0.08;
+                    const frL = frame([lx, ly, -0.1], [rnd(-0.4, 0.4), 0.72, 0.5]);
+                    for (let f = 0; f < 5; f++) {
+                         const oL = { L: 0.42, W: 0.075, az: (f - 2) * 0.48, r0: 0.02, phi0: 1.0, a1: 0.35, a2: 0.2, tw: 0.15, bend: 0, k: 0.25, ruf: 0.04, fr: 10, ph: f };
+                         const oL0 = { ...oL, L: 0.34, phi0: 0.65, a1: 0.1 };
+                         const S0 = petalSurface(oL0), S2 = petalSurface(oL);
+                         for (let i = 0; i < 700; i++) {
+                              const u = rand(), v = rnd(-1, 1);
+                              const p0 = frL.pt(S0.pos(u, v)), p2 = frL.pt(S2.pos(u, v));
+                              const col1 = mix3(C.leafA, C.leafB, u * 0.7 + 0.3 * rand()).map(x => x * rnd(0.8, 1.15));
+                              PTS.put(p0, p2, p2, col1.map(x => x * 0.7), col1, [0, 0, 0], [rand(), 0, 0.0, u]);
+                         }
+                    }
+               }
+
+               // 5 hanging wisteria racemes blooming top-to-bottom!
+               const racemes = [
+                    { x: -1.18, y: 1.46, z: -0.10, len: 2.35, n: 34, dly: 0.08, sc: 0.92 },
+                    { x: -0.52, y: 1.62, z: 0.16, len: 2.85, n: 42, dly: 0.02, sc: 1.05 },
+                    { x: 0.16, y: 1.65, z: 0.24, len: 2.55, n: 38, dly: 0.05, sc: 1.00 },
+                    { x: 0.82, y: 1.54, z: 0.04, len: 2.65, n: 38, dly: 0.11, sc: 0.96 },
+                    { x: 1.42, y: 1.38, z: -0.16, len: 2.05, n: 28, dly: 0.15, sc: 0.88 }
+               ];
+
+               for (const rac of racemes) {
+                    const top = [rac.x, rac.y, rac.z];
+                    const bot = [rac.x + rnd(-0.14, 0.14), rac.y - rac.len, rac.z + rnd(-0.1, 0.1)];
+                    const ctrl = [rac.x + rnd(-0.08, 0.08), rac.y - rac.len * 0.5, rac.z + 0.1];
+                    addStemCurve(PTS, null, top, top, top, ctrl, ctrl, ctrl, bot, 0.018, 2200, C.leafB, 0.0);
+
+                    for (let i = 0; i < rac.n; i++) {
+                         const t = i / (rac.n - 1);
+                         const m = 1 - t;
+                         const p = [0, 1, 2].map(q => m * m * top[q] + 2 * m * t * ctrl[q] + t * t * bot[q]);
+                         const ang = i * 2.39996; // golden spiral around raceme spine
+                         const spread = (1 - t * 0.68) * 0.15 * rac.sc;
+                         const pos = [p[0] + Math.cos(ang) * spread, p[1], p[2] + Math.sin(ang) * spread];
+                         const axis = norm([Math.cos(ang) * 0.72, -0.52, Math.sin(ang) * 0.72 + 0.25]);
+                         const sc = rac.sc * (1.12 - t * 0.52);
+                         const dly = rac.dly + t * 0.44;
+                         addPeaBlossom(PTS, HAIR, surfSamples, pos, axis, sc, t, C, dly);
+
+                         if (i % 4 === 0) {
+                              POLLEN.put(pos, [rnd(-0.18, 0.18), rnd(-0.65, -0.25), rnd(-0.12, 0.12)],
+                                   [rnd(0.06, 0.18), rnd(0.02, 0.06), rnd(0.06, 0.18)], C.pollen, C.pollen, [0, 0, 0], [rand(), 0, dly + 0.08, -3.0]);
+                         }
+                    }
+               }
+
+               addGossamerWeb(CONN, surfSamples, 4600, 0.22, 1.35);
+
+               for (let i = 0; i < 380; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(-0.42, -0.14), rnd(-0.12, 0.12)],
+                         [rnd(0.06, 0.20), rnd(0.02, 0.08), rnd(0.06, 0.20)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'wisteria',
+               title: 'Wisteria',
+               latin: 'Wisteria floribunda · Cascading Racemes',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 6.8,
+               morphDur: 0.36,
+               yOff: 0.04,
+               initZoom: 0.94
+          });
+     </script>
+</body>
+
+</html>

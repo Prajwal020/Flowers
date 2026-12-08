@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Sakura Branch — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+
+          const PALETTES = {
+               yoshino: {
+                    name: 'Somei Yoshino', swatch: 'radial-gradient(circle at 35% 35%, #fff5f9, #f29ec0)',
+                    center: [0.94, 0.24, 0.48], mid: [1.0, 0.78, 0.88], tip: [1.0, 0.96, 0.98],
+                    bud: [0.90, 0.36, 0.56], bark: [0.22, 0.14, 0.12], barkL: [0.40, 0.28, 0.22],
+                    stamen: [0.98, 0.78, 0.24], pollen: [1.0, 0.88, 0.46], falling: [1.0, 0.84, 0.92], spore: [1.0, 0.76, 0.88]
+               },
+               yae: {
+                    name: 'Yae Rose', swatch: 'radial-gradient(circle at 35% 35%, #ff9ec7, #ba1e5c)',
+                    center: [0.76, 0.08, 0.32], mid: [0.96, 0.38, 0.64], tip: [1.0, 0.78, 0.88],
+                    bud: [0.68, 0.12, 0.34], bark: [0.20, 0.12, 0.12], barkL: [0.36, 0.24, 0.20],
+                    stamen: [1.0, 0.84, 0.30], pollen: [1.0, 0.86, 0.42], falling: [1.0, 0.58, 0.78], spore: [1.0, 0.52, 0.74]
+               },
+               ukon: {
+                    name: 'Ukon Cream', swatch: 'radial-gradient(circle at 35% 35%, #fffde6, #b8c987)',
+                    center: [0.88, 0.56, 0.48], mid: [0.96, 0.96, 0.80], tip: [1.0, 1.0, 0.94],
+                    bud: [0.64, 0.76, 0.42], bark: [0.22, 0.16, 0.12], barkL: [0.38, 0.30, 0.22],
+                    stamen: [0.96, 0.74, 0.22], pollen: [1.0, 0.90, 0.50], falling: [0.98, 0.98, 0.86], spore: [0.92, 0.96, 0.76]
+               },
+               yozakura: {
+                    name: 'Yozakura Mist', swatch: 'radial-gradient(circle at 35% 35%, #f5e6ff, #6b369c)',
+                    center: [0.62, 0.18, 0.68], mid: [0.90, 0.68, 0.98], tip: [0.98, 0.92, 1.0],
+                    bud: [0.54, 0.24, 0.64], bark: [0.16, 0.12, 0.20], barkL: [0.30, 0.24, 0.36],
+                    stamen: [0.70, 0.96, 0.92], pollen: [0.84, 0.98, 1.0], falling: [0.94, 0.82, 1.0], spore: [0.82, 0.68, 1.0]
+               }
+          };
+
+          function addBranchSeg(PTS, surfSamples, a, ctrl, b, rA, rB, nPts, C) {
+               const bez = (t) => {
+                    const m = 1 - t;
+                    return [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
+               };
+               for (let i = 0; i < nPts; i++) {
+                    const t = rand(), th = rnd(0, TAU);
+                    const c = bez(t);
+                    const rad = (rA + (rB - rA) * t) * (1 + 0.12 * Math.sin(t * 28 + th * 3));
+                    const n = [Math.cos(th), Math.sin(th) * 0.3, Math.sin(th)];
+                    const p = [c[0] + n[0] * rad, c[1] + n[1] * rad, c[2] + n[2] * rad];
+                    const sh = (0.35 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.75, 1.2);
+                    const col = mix3(C.bark, C.barkL, smooth(0.3, 0.9, Math.sin(t * 42 + th * 5) * 0.5 + 0.5)).map(x => Math.min(1, x * sh));
+                    PTS.put(p, p, p, col, col, [0, 0, 0], [rand(), 0, 0.0, t]);
+                    if (surfSamples && i % 45 === 0) surfSamples.push({ p0: p, p1: p, p2: p, delay: 0.0, u: t });
+               }
+          }
+
+          function addBlossom(PTS, HAIR, POLLEN, surfSamples, center, axis, L, C, delay, isBud) {
+               const fr = frame(center, axis);
+               const base = rnd(0, TAU);
+               const nPetals = 5;
+
+               for (let p = 0; p < nPetals; p++) {
+                    const az = base + (p / nPetals) * TAU + rnd(-0.08, 0.08);
+                    const L2 = L * rnd(0.95, 1.05);
+                    const W2 = L2 * 0.44;
+                    const o2 = isBud
+                         ? { L: L2 * 0.72, W: W2 * 0.72, az, r0: 0.03, phi0: 0.42, a1: -0.82, a2: 0.0, tw: 0, bend: 0, k: -0.5, ruf: 0.02, fr: 10, ph: 0, wPowA: 0.75, wPowB: 0.65, keel: 0.03, tipNotch: 0.12 }
+                         : { L: L2, W: W2, az, r0: 0.04, phi0: rnd(1.08, 1.24), a1: rnd(0.15, 0.35), a2: 0.15, tw: rnd(-0.18, 0.18), bend: 0, k: -0.18, ruf: 0.05, fr: 12, ph: p, wPowA: 0.75, wPowB: 0.65, keel: 0.03, tipNotch: 0.14 };
+                    const o0 = { ...o2, L: L2 * 0.66, W: W2 * 0.65, r0: 0.02, phi0: 0.36, a1: -0.74, a2: 0.0, k: -0.55, ruf: 0.01 };
+                    const o1 = { ...o2, L: L2 * 0.86, W: W2 * 0.86, phi0: (o0.phi0 + o2.phi0) * 0.5, a1: -0.22, k: -0.34 };
+                    const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+                    const pDelay = delay + p * 0.014;
+
+                    for (let i = 0; i < (isBud ? 1100 : 2800); i++) {
+                         const u = Math.pow(rand(), 0.85), v = rnd(-1, 1);
+                         const [P0, nl0] = S0.normalAt(u, v);
+                         const P1 = S1.pos(u, v);
+                         const [P2, nl2] = S2.normalAt(u, v);
+                         const W0 = fr.pt(P0), W1 = fr.pt(P1), W2 = fr.pt(P2);
+                         let n2 = fr.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+                         let n0 = fr.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
+
+                         let c1 = mix3(C.center, C.mid, smooth(0.05, 0.45, u));
+                         c1 = mix3(c1, C.tip, smooth(0.55, 0.98, u));
+                         const c0 = mix3(C.bud, C.mid, smooth(0.45, 0.98, u) * 0.5);
+
+                         const grain = rnd(0.85, 1.16) * (rand() < 0.04 ? 1.4 : 1.0);
+                         const sh2 = (0.44 + 0.72 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
+                         const sh0 = (0.38 + 0.68 * Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2])) * grain;
+                         PTS.put(W0, W1, W2, c0.map(x => Math.min(1, x * sh0)), c1.map(x => Math.min(1, x * sh2)), [0, 0, 0], [rand(), 0, pDelay + u * 0.04, u]);
+                         if (i % 30 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: pDelay, u });
+                    }
+
+                    for (let i = 0; i < 90; i++) {
+                         const u = 0.15 + 0.85 * rand(), v = rand() < 0.5 ? -1 : 1;
+                         const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
+                         const V = fr.dir(norm([rnd(-0.3, 0.3), rnd(-0.3, 0.3), 1])).map(x => x * L2 * rnd(0.04, 0.10));
+                         const hs = rand();
+                         HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.bud, C.mid, V, [hs, 0, pDelay, u]);
+                         HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.tip, C.tip, V, [hs, 1, pDelay, u]);
+                    }
+               }
+
+               if (!isBud) {
+                    // Dense burst of 20 golden Sakura stamens
+                    for (let s = 0; s < 20; s++) {
+                         const a = (s / 20) * TAU + rnd(-0.1, 0.1);
+                         const len = L * rnd(0.36, 0.52);
+                         const ca = Math.cos(a), sa = Math.sin(a);
+                         const dly = delay + 0.12;
+                         const p0 = fr.pt([ca * 0.02, sa * 0.02, len * 0.45]);
+                         const p1 = fr.pt([ca * len * 0.32, sa * len * 0.32, len * 0.72]);
+                         const p2 = fr.pt([ca * len * 0.56, sa * len * 0.56, len * 0.78]);
+                         const sd = rand();
+                         HAIR.put(fr.pt([0, 0, 0.02]), fr.pt([0, 0, 0.02]), fr.pt([0, 0, 0.02]), C.center, C.center, [0, 0, 0], [sd, 0, dly, 0.1]);
+                         HAIR.put(p0, p1, p2, C.bud, C.stamen, [0, 0, 0], [sd, 0, dly, 1.0]);
+                         for (let k = 0; k < 22; k++) {
+                              const j = 0.014;
+                              PTS.put(
+                                   [p0[0] + rnd(-j, j), p0[1] + rnd(-j, j), p0[2] + rnd(-j, j)],
+                                   [p1[0] + rnd(-j, j), p1[1] + rnd(-j, j), p1[2] + rnd(-j, j)],
+                                   [p2[0] + rnd(-j, j), p2[1] + rnd(-j, j), p2[2] + rnd(-j, j)],
+                                   C.center, C.stamen, [0, 0, 0], [rand(), 0, dly, 1.0]
+                              );
+                         }
+                    }
+
+                    // Detaching drifting sakura petals
+                    for (let k = 0; k < 14; k++) {
+                         POLLEN.put(
+                              [center[0] + rnd(-0.12, 0.12), center[1] + rnd(-0.12, 0.12), center[2] + rnd(-0.12, 0.12)],
+                              [rnd(0.55, 1.35), rnd(-1.45, -0.55), rnd(-0.35, 0.35)],
+                              [rnd(0.12, 0.30), rnd(0.06, 0.16), rnd(0.10, 0.26)],
+                              C.falling, C.falling, [0, 0, 0], [rand(), 0, delay + 0.22, -3.0]
+                         );
+                    }
+               }
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(310000);
+               const HAIR = makeBufBuilder(24000);
+               const CONN = makeBufBuilder(8000);
+               const POLLEN = makeBufBuilder(2200);
+               const surfSamples = [];
+
+               // Main gnarled sakura trunk + sweeping branches
+               addBranchSeg(PTS, surfSamples, [-2.05, -1.65, -0.35], [-0.4, -0.35, 0.05], [1.65, 1.15, 0.15], 0.12, 0.025, 16000, C);
+               addBranchSeg(PTS, surfSamples, [-0.55, -0.45, -0.05], [-0.9, 0.45, 0.18], [-1.35, 1.18, 0.22], 0.065, 0.016, 7500, C);
+               addBranchSeg(PTS, surfSamples, [0.22, 0.22, 0.04], [0.75, -0.25, 0.20], [1.38, -0.52, 0.26], 0.052, 0.015, 6500, C);
+               addBranchSeg(PTS, surfSamples, [0.42, 0.38, 0.08], [0.15, 0.92, -0.10], [-0.18, 1.48, -0.18], 0.045, 0.014, 5200, C);
+
+               // Blossoms cascading along the branch from left to right
+               const blooms = [
+                    { c: [-1.18, 0.88, 0.26], a: [0.1, 0.4, 0.9], L: 0.46, dly: 0.04, bud: false },
+                    { c: [-1.35, 1.18, 0.24], a: [-0.2, 0.6, 0.78], L: 0.36, dly: 0.10, bud: true },
+                    { c: [-0.82, 0.42, 0.20], a: [-0.3, 0.2, 0.93], L: 0.50, dly: 0.08, bud: false },
+                    { c: [-0.45, -0.10, 0.16], a: [0.15, -0.2, 0.96], L: 0.52, dly: 0.06, bud: false },
+                    { c: [-0.10, 0.18, 0.22], a: [-0.1, 0.35, 0.93], L: 0.54, dly: 0.14, bud: false },
+                    { c: [0.15, 0.96, -0.04], a: [0.1, 0.4, 0.91], L: 0.46, dly: 0.20, bud: false },
+                    { c: [-0.16, 1.44, -0.16], a: [-0.2, 0.6, 0.78], L: 0.34, dly: 0.28, bud: true },
+                    { c: [0.48, 0.42, 0.16], a: [0.2, 0.2, 0.96], L: 0.52, dly: 0.18, bud: false },
+                    { c: [0.85, -0.18, 0.28], a: [0.3, -0.25, 0.92], L: 0.48, dly: 0.22, bud: false },
+                    { c: [1.32, -0.48, 0.28], a: [0.4, -0.15, 0.90], L: 0.42, dly: 0.30, bud: false },
+                    { c: [0.98, 0.74, 0.18], a: [0.25, 0.35, 0.90], L: 0.50, dly: 0.26, bud: false },
+                    { c: [1.56, 1.10, 0.18], a: [0.45, 0.45, 0.77], L: 0.40, dly: 0.34, bud: false },
+                    { c: [1.26, 0.98, 0.22], a: [0.15, 0.6, 0.78], L: 0.34, dly: 0.38, bud: true }
+               ];
+
+               for (const b of blooms) addBlossom(PTS, HAIR, POLLEN, surfSamples, b.c, b.a, b.L, C, b.dly, b.bud);
+
+               addGossamerWeb(CONN, surfSamples, 3600, 0.2, 1.3);
+
+               for (let i = 0; i < 320; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(0.25, 0.75), rnd(-0.75, -0.25), rnd(-0.15, 0.15)],
+                         [rnd(0.08, 0.22), rnd(0.03, 0.09), rnd(0.08, 0.22)], C.spore, C.pollen, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'sakura',
+               title: 'Sakura',
+               latin: 'Prunus serrulata · Branch & Drifting Petals',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 6.4,
+               morphDur: 0.36,
+               yOff: 0.08,
+               initZoom: 0.95
+          });
+     </script>
+</body>
+
+</html>

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Sacred Lotus — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+
+          const PALETTES = {
+               sacred: {
+                    name: 'Sacred Rose', swatch: 'radial-gradient(circle at 35% 35%, #ffc9de, #d93870)',
+                    base: [1.0, 0.96, 0.92], mid: [0.99, 0.78, 0.87], tip: [0.92, 0.28, 0.54],
+                    bud: [0.56, 0.72, 0.36], budTip: [0.96, 0.48, 0.68],
+                    pod: [0.84, 0.78, 0.24], podDark: [0.52, 0.48, 0.16],
+                    padA: [0.10, 0.34, 0.15], padB: [0.24, 0.52, 0.24],
+                    ripple: [0.68, 0.84, 0.95], pollen: [1.0, 0.88, 0.34], spore: [1.0, 0.72, 0.86]
+               },
+               moon: {
+                    name: 'Moon Ivory', swatch: 'radial-gradient(circle at 35% 35%, #ffffff, #96b898)',
+                    base: [0.96, 0.98, 0.92], mid: [1.0, 1.0, 0.98], tip: [0.92, 0.96, 0.98],
+                    bud: [0.46, 0.64, 0.34], budTip: [0.96, 0.98, 0.95],
+                    pod: [0.88, 0.80, 0.28], podDark: [0.52, 0.48, 0.14],
+                    padA: [0.08, 0.30, 0.18], padB: [0.22, 0.48, 0.28],
+                    ripple: [0.76, 0.92, 1.0], pollen: [1.0, 0.86, 0.36], spore: [0.86, 0.98, 0.94]
+               },
+               blue: {
+                    name: 'Blue Nile', swatch: 'radial-gradient(circle at 35% 35%, #9fd8ff, #2748b8)',
+                    base: [0.92, 0.95, 1.0], mid: [0.48, 0.72, 0.98], tip: [0.22, 0.38, 0.92],
+                    bud: [0.32, 0.50, 0.44], budTip: [0.44, 0.62, 0.96],
+                    pod: [0.94, 0.82, 0.24], podDark: [0.62, 0.48, 0.12],
+                    padA: [0.08, 0.28, 0.20], padB: [0.18, 0.44, 0.32],
+                    ripple: [0.56, 0.80, 1.0], pollen: [1.0, 0.88, 0.32], spore: [0.64, 0.86, 1.0]
+               },
+               imperial: {
+                    name: 'Imperial Ruby', swatch: 'radial-gradient(circle at 35% 35%, #ff9982, #9e0b2e)',
+                    base: [1.0, 0.82, 0.62], mid: [0.96, 0.30, 0.42], tip: [0.76, 0.06, 0.22],
+                    bud: [0.40, 0.52, 0.20], budTip: [0.86, 0.18, 0.30],
+                    pod: [0.96, 0.80, 0.22], podDark: [0.58, 0.38, 0.08],
+                    padA: [0.12, 0.30, 0.10], padB: [0.28, 0.46, 0.18],
+                    ripple: [0.90, 0.72, 0.76], pollen: [1.0, 0.84, 0.30], spore: [1.0, 0.56, 0.64]
+               }
+          };
+
+          function addPad(PTS, CONN, center, radius, notchAng, C) {
+               const nPts = 12000;
+               for (let i = 0; i < nPts; i++) {
+                    const r = Math.sqrt(rand()) * radius;
+                    const th = rnd(0, TAU);
+                    let da = Math.abs(((th - notchAng + Math.PI) % TAU) - Math.PI);
+                    if (da > Math.PI) da = TAU - da;
+                    if (da < 0.14) continue; // V-notch cut in lily pad
+                    const curl = 0.04 * Math.pow(r / radius, 3.0);
+                    const p2 = [center[0] + r * Math.cos(th), center[1] + curl, center[2] + r * Math.sin(th)];
+                    const p1 = [center[0] + r * 0.92 * Math.cos(th), center[1] + curl, center[2] + r * 0.92 * Math.sin(th)];
+                    const p0 = [center[0] + r * 0.84 * Math.cos(th), center[1] + curl * 0.5, center[2] + r * 0.84 * Math.sin(th)];
+                    let col = mix3(C.padA, C.padB, r / radius * 0.7 + 0.3 * rand());
+                    if (r / radius > 0.95) col = mix3(col, [0.52, 0.58, 0.24], 0.55);
+                    if (Math.abs(Math.sin(th * 9)) > 0.985) col = mix3(col, C.padB, 0.6);
+                    col = col.map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                    PTS.put(p0, p1, p2, col.map(x => x * 0.8), col, [0, 0, 0], [rand(), 0, 0.0, r / radius]);
+               }
+
+               // Concentric expanding water ripple rings in CONN
+               for (let rIdx = 0; rIdx < 3; rIdx++) {
+                    const segs = 90;
+                    const rad = radius * (1.18 + rIdx * 0.28);
+                    const phase = rIdx / 3.0;
+                    for (let s = 0; s < segs; s++) {
+                         const a0 = (s / segs) * TAU, a1 = ((s + 1) / segs) * TAU;
+                         const pA = [center[0] + rad * Math.cos(a0), center[1] - 0.02, center[2] + rad * Math.sin(a0)];
+                         const pB = [center[0] + rad * Math.cos(a1), center[1] - 0.02, center[2] + rad * Math.sin(a1)];
+                         CONN.put(pA, pA, pB, C.ripple, C.ripple, [0, 0, 0], [rand(), 0, 0.0, 2.0 + phase]);
+                         CONN.put(pB, pB, pB, C.ripple, C.ripple, [0, 0, 0], [rand(), 0, 0.0, 2.0 + phase]);
+                    }
+               }
+          }
+
+          function addLotusFlower(PTS, HAIR, surfSamples, antherTips, center, axis, scale, C, delayBase, isBud) {
+               const fr = frame(center, axis);
+
+               // Golden seed pod receptacle
+               for (let i = 0; i < (isBud ? 1200 : 3800); i++) {
+                    const h = rand();
+                    const top = rand() < 0.42;
+                    let p0, p1, p2, col1;
+                    if (top) {
+                         const rr = Math.sqrt(rand()) * 0.20 * scale;
+                         const th = rnd(0, TAU);
+                         p2 = [rr * Math.cos(th), rr * Math.sin(th), 0.28 * scale];
+                         col1 = mix3(C.pod, C.podDark, smooth(0.5, 0.9, Math.sin(rr * 38) * Math.cos(th * 6) * 0.5 + 0.5));
+                    } else {
+                         const rr = (0.06 + 0.14 * h) * scale;
+                         const th = rnd(0, TAU);
+                         p2 = [rr * Math.cos(th), rr * Math.sin(th), h * 0.28 * scale];
+                         col1 = mix3(C.padB, C.pod, h);
+                    }
+                    p1 = [p2[0] * 0.85, p2[1] * 0.85, p2[2] * 0.85];
+                    p0 = [p2[0] * 0.65, p2[1] * 0.65, p2[2] * 0.65];
+                    col1 = col1.map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                    PTS.put(fr.pt(p0), fr.pt(p1), fr.pt(p2), col1.map(x => x * 0.4), col1, [0, 0, 0], [rand(), 0, delayBase + 0.18, h]);
+               }
+
+               if (!isBud) {
+                    // Dense collar of golden stamens hugging the seed pod
+                    for (let s = 0; s < 42; s++) {
+                         const a = (s / 42) * TAU + rnd(-0.05, 0.05);
+                         const ca = Math.cos(a), sa = Math.sin(a);
+                         const dly = delayBase + 0.22;
+                         for (let k = 0; k < 55; k++) {
+                              const t = rand();
+                              const rr = (0.21 + 0.08 * t * t) * scale;
+                              const zz = (0.06 + 0.29 * t) * scale;
+                              const p2 = fr.pt([ca * rr, sa * rr, zz]);
+                              const p1 = fr.pt([ca * rr * 0.78, sa * rr * 0.78, zz * 0.85]);
+                              const p0 = fr.pt([ca * rr * 0.52, sa * rr * 0.52, zz * 0.65]);
+                              const col1 = mix3([0.96, 0.72, 0.16], C.pollen, t);
+                              PTS.put(p0, p1, p2, col1.map(x => x * 0.35), col1, [0, 0, 0], [rand(), 0, dly, t]);
+                              if (k === 54 && s % 2 === 0) antherTips.push({ p: p2, delay: dly + 0.04 });
+                         }
+                    }
+               }
+
+               // 3 concentric lotus petal tiers
+               const rings = isBud
+                    ? [{ n: 6, r0: 0.08, L: 0.72, W: 0.28, phi2: 0.46, a2: -0.92, k2: -0.54, dly: 0.0, pts: 3000 }]
+                    : [
+                         { n: 7, r0: 0.12, L: 1.05, W: 0.30, phi2: 1.38, a2: -0.25, k2: -0.22, dly: 0.00, pts: 4800 },
+                         { n: 9, r0: 0.14, L: 0.98, W: 0.28, phi2: 0.98, a2: -0.45, k2: -0.34, dly: 0.09, pts: 4600 },
+                         { n: 10, r0: 0.16, L: 0.86, W: 0.25, phi2: 0.66, a2: -0.46, k2: -0.46, dly: 0.18, pts: 4200 }
+                    ];
+
+               rings.forEach((ring, rIdx) => {
+                    for (let i = 0; i < ring.n; i++) {
+                         const az = (i / ring.n) * TAU + rIdx * 0.42 + rnd(-0.08, 0.08);
+                         const L2 = ring.L * scale * rnd(0.95, 1.05);
+                         const W2 = ring.W * scale * rnd(0.94, 1.06);
+                         const o2 = {
+                              L: L2, W: W2, az, r0: ring.r0 * scale,
+                              phi0: ring.phi2, a1: ring.a2, a2: 0.12,
+                              tw: rnd(-0.12, 0.12), bend: rnd(-0.04, 0.04), k: ring.k2,
+                              ruf: 0.04, fr: 14, ph: rnd(0, TAU), wPowA: 0.72, wPowB: 0.62, keel: 0.04
+                         };
+                         const o0 = {
+                              ...o2, L: L2 * 0.82, W: W2 * 0.84, r0: 0.06 * scale,
+                              phi0: 0.42 + rIdx * 0.03, a1: -0.84, a2: 0.0, k: -0.58, ruf: 0.01
+                         };
+                         const o1 = {
+                              ...o2, L: L2 * 0.93, W: W2 * 0.93, r0: 0.10 * scale,
+                              phi0: (o0.phi0 + o2.phi0) * 0.5, a1: (o0.a1 + o2.a1) * 0.5, a2: 0.05, k: (o0.k + o2.k) * 0.5
+                         };
+                         const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+                         const pDly = delayBase + ring.dly + i * 0.008;
+
+                         for (let k = 0; k < ring.pts; k++) {
+                              const u = Math.pow(rand(), 0.85), v = rnd(-1, 1), av = Math.abs(v);
+                              const [P0, nl0] = S0.normalAt(u, v);
+                              const P1 = S1.pos(u, v);
+                              const [P2, nl2] = S2.normalAt(u, v);
+                              const W0 = fr.pt(P0), W1 = fr.pt(P1), W2 = fr.pt(P2);
+                              let n2 = fr.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+                              let n0 = fr.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
+
+                              let c1 = mix3(C.base, C.mid, smooth(0.15, 0.72, u));
+                              c1 = mix3(c1, C.tip, smooth(0.62, 1.0, u));
+                              if (Math.sin(v * 28) > 0.75) c1 = mix3(c1, C.tip, 0.25); // delicate vertical petal veins
+                              if (rIdx === 0 && u < 0.25) c1 = mix3(c1, C.bud, 0.45 * (1 - u / 0.25));
+
+                              let c0 = mix3(C.bud, C.budTip, smooth(0.35, 0.95, u));
+                              if (rIdx > 0) c0 = c0.map(x => x * 0.75);
+
+                              const grain = rnd(0.86, 1.16) * (rand() < 0.03 ? 1.4 : 1.0);
+                              const sh2 = (0.42 + 0.75 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
+                              const sh0 = (0.38 + 0.72 * Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2])) * grain;
+                              c1 = c1.map(x => Math.min(1, x * sh2));
+                              c0 = c0.map(x => Math.min(1, x * sh0));
+
+                              PTS.put(W0, W1, W2, c0, c1, [0, 0, 0], [rand(), 0, pDly + u * 0.05, u]);
+                              if (k % 24 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: pDly, u });
+                         }
+
+                         for (let k = 0; k < 140; k++) {
+                              const u = 0.1 + 0.9 * rand(), v = rand() < 0.5 ? -1 : 1;
+                              const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
+                              const Q2 = S2.pos(Math.min(1.01, u + 0.025), v * 1.2);
+                              const d = norm([Q2[0] - P2[0] + rnd(-0.2, 0.2), Q2[1] - P2[1] + rnd(-0.2, 0.2), Q2[2] - P2[2]]);
+                              const V = fr.dir(d).map(x => x * L2 * rnd(0.02, 0.055));
+                              const hs = rand();
+                              HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.budTip, C.mid, V, [hs, 0, pDly, u]);
+                              HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.tip, C.tip, V, [hs, 1, pDly, u]);
+                         }
+                    }
+               });
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(280000);
+               const HAIR = makeBufBuilder(16000);
+               const CONN = makeBufBuilder(8000);
+               const POLLEN = makeBufBuilder(1800);
+               const surfSamples = [];
+               const antherTips = [];
+
+               const waterY = -1.18;
+               const root = [0.0, -2.05, -0.1];
+               const heroC = [-0.08, 0.08, 0.08], budC = [0.76, 0.36, -0.28];
+
+               addStemCurve(PTS, surfSamples, [-0.04, -0.02, 0.05], [-0.06, 0.03, 0.06], heroC,
+                    [-0.12, -0.9, 0.0], [-0.10, -0.9, 0.0], [-0.08, -0.9, 0.0], root, 0.038, 4200, C.padB, 0.0);
+               addStemCurve(PTS, surfSamples, [0.72, 0.24, -0.26], [0.74, 0.30, -0.27], budC,
+                    [0.52, -0.7, -0.2], [0.52, -0.7, -0.2], [0.52, -0.7, -0.2], root, 0.026, 3200, C.padB, 0.0);
+
+               // Floating lily pads with animated water ripple rings
+               addPad(PTS, CONN, [-0.55, waterY, 0.22], 0.88, 0.45, C);
+               addPad(PTS, CONN, [0.58, waterY - 0.04, 0.05], 0.68, -2.2, C);
+
+               addLotusFlower(PTS, HAIR, surfSamples, antherTips, heroC, [0.06, 0.86, 0.50], 1.12, C, 0.05, false);
+               addLotusFlower(PTS, HAIR, surfSamples, antherTips, budC, [0.16, 0.96, 0.18], 0.74, C, 0.35, true);
+
+               addGossamerWeb(CONN, surfSamples, 2200, 0.3, 1.4);
+
+               for (const ant of antherTips) {
+                    for (let i = 0; i < 32; i++) {
+                         const p0 = [ant.p[0] + rnd(-0.04, 0.04), ant.p[1] + rnd(-0.04, 0.04), ant.p[2] + rnd(-0.04, 0.04)];
+                         POLLEN.put(p0, [rnd(-0.22, 0.22), rnd(0.24, 0.72), rnd(-0.2, 0.2)], [rnd(0.05, 0.14), rnd(0.02, 0.07), rnd(0.05, 0.14)],
+                              C.pollen, C.pollen, [0, 0, 0], [rand(), 0, ant.delay, -1.0]);
+                    }
+               }
+               for (let i = 0; i < 340; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.4, 1.8), rnd(-1.3, 1.3)], [rnd(-0.14, 0.14), rnd(0.18, 0.46), rnd(-0.1, 0.1)],
+                         [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'sacred-lotus',
+               title: 'Nelumbo',
+               latin: 'Sacred Lotus · Water & Bloom',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 6.8,
+               morphDur: 0.40,
+               yOff: 0.22,
+               initPitch: 0.18,
+               connAlpha: 0.22
+          });
+     </script>
+</body>
+
+</html>

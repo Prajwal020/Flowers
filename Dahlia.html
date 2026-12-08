@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Dahlia Mandala — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+
+          const PALETTES = {
+               velvet: {
+                    name: 'Velvet Ruby', swatch: 'radial-gradient(circle at 35% 35%, #ff7396, #4a0214)',
+                    heart: [0.36, 0.01, 0.08], mid: [0.84, 0.08, 0.28], tip: [1.0, 0.72, 0.82],
+                    bud: [0.38, 0.54, 0.20], leafA: [0.10, 0.26, 0.08], leafB: [0.28, 0.48, 0.16],
+                    pollen: [1.0, 0.82, 0.34], spore: [1.0, 0.54, 0.72]
+               },
+               cafe: {
+                    name: 'Café au Lait', swatch: 'radial-gradient(circle at 35% 35%, #fff6f2, #cfa191)',
+                    heart: [0.84, 0.52, 0.46], mid: [0.96, 0.82, 0.78], tip: [1.0, 0.97, 0.96],
+                    bud: [0.46, 0.60, 0.28], leafA: [0.10, 0.26, 0.10], leafB: [0.28, 0.46, 0.20],
+                    pollen: [1.0, 0.90, 0.64], spore: [1.0, 0.88, 0.86]
+               },
+               sunrise: {
+                    name: 'Apricot Fire', swatch: 'radial-gradient(circle at 35% 35%, #ffe682, #e02840)',
+                    heart: [0.86, 0.10, 0.26], mid: [0.98, 0.48, 0.14], tip: [1.0, 0.92, 0.38],
+                    bud: [0.40, 0.54, 0.18], leafA: [0.10, 0.25, 0.08], leafB: [0.30, 0.46, 0.16],
+                    pollen: [1.0, 0.90, 0.28], spore: [1.0, 0.72, 0.36]
+               },
+               frost: {
+                    name: 'Frost Plum', swatch: 'radial-gradient(circle at 35% 35%, #e6f6ff, #542282)',
+                    heart: [0.30, 0.06, 0.48], mid: [0.64, 0.34, 0.88], tip: [0.92, 0.96, 1.0],
+                    bud: [0.30, 0.48, 0.32], leafA: [0.08, 0.24, 0.16], leafB: [0.22, 0.44, 0.28],
+                    pollen: [0.74, 0.98, 1.0], spore: [0.86, 0.74, 1.0]
+               }
+          };
+
+          function addDahliaHead(PTS, HAIR, surfSamples, center, axis, scale, C, delayBase, nPetals, ptsPerPetal) {
+               const fr = frame(center, axis);
+               const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+               // 78+ golden-angle fluted quill petals opening in an outer-to-inner mandala wave!
+               for (let i = 0; i < nPetals; i++) {
+                    const frac = i / (nPetals - 1); // 0 = tight center quill, 1 = broad outer ray
+                    const az = i * goldenAngle;
+                    const L2 = scale * (0.34 + 0.72 * Math.pow(frac, 0.65));
+                    const W2 = scale * (0.065 + 0.145 * Math.pow(frac, 0.75));
+                    const rBase = scale * (0.02 + 0.16 * frac);
+
+                    // Bloomed angles: center quills point forward, outer rays splay wide and gently reflex
+                    const phi2 = 0.22 + 1.24 * Math.pow(frac, 0.72);
+                    const a1_2 = -0.15 + 0.55 * frac;
+                    const k2 = -0.78 + 0.48 * frac; // rolled tubes at heart -> cupped scoops at rim
+
+                    const o2 = {
+                         L: L2, W: W2, az, r0: rBase / L2,
+                         phi0: phi2, a1: a1_2, a2: 0.12 * frac,
+                         tw: rnd(-0.08, 0.08), bend: 0, k: k2,
+                         ruf: 0.03 * frac, fr: 14, ph: i, wPowA: 0.72, wPowB: 0.60, keel: 0.04
+                    };
+                    const o0 = {
+                         ...o2, L: L2 * 0.72, W: W2 * 0.72, r0: (0.015 + 0.06 * frac) / (L2 * 0.72),
+                         phi0: 0.16 + 0.28 * frac, a1: -0.35 - 0.35 * frac, a2: 0, k: -0.68, ruf: 0.01
+                    };
+                    const o1 = {
+                         ...o2, L: L2 * 0.88, W: W2 * 0.88,
+                         phi0: (o0.phi0 + o2.phi0) * 0.5, a1: (o0.a1 + o2.a1) * 0.5, k: (o0.k + o2.k) * 0.5
+                    };
+                    const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+
+                    // Outer petals open first, spiraling gracefully inward to the core!
+                    const pDly = delayBase + (1.0 - frac) * 0.44;
+                    const nPts = Math.round(ptsPerPetal * (0.55 + 0.7 * frac));
+
+                    for (let k = 0; k < nPts; k++) {
+                         const u = Math.pow(rand(), 0.85), v = rnd(-1, 1);
+                         const [P0, nl0] = S0.normalAt(u, v);
+                         const P1 = S1.pos(u, v);
+                         const [P2, nl2] = S2.normalAt(u, v);
+                         const W0 = fr.pt(P0), W1 = fr.pt(P1), W2 = fr.pt(P2);
+                         let n2 = fr.dir(nl2); if (n2[2] < 0) n2 = [-n2[0], -n2[1], -n2[2]];
+                         let n0 = fr.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
+
+                         const tierCol = mix3(C.heart, C.mid, smooth(0.10, 0.85, frac));
+                         let c1 = mix3(tierCol, C.tip, smooth(0.55, 1.0, u) * (0.35 + 0.55 * frac));
+                         if (frac < 0.14 && u > 0.7) c1 = mix3(c1, C.pollen, 0.45);
+                         const c0 = mix3(C.bud, C.heart, smooth(0.35, 0.95, u) * (1 - frac * 0.45));
+
+                         const grain = rnd(0.84, 1.18) * (rand() < 0.04 ? 1.4 : 1.0);
+                         const sh2 = (0.38 + 0.78 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
+                         const sh0 = (0.34 + 0.72 * Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2])) * grain;
+                         PTS.put(W0, W1, W2, c0.map(x => Math.min(1, x * sh0)), c1.map(x => Math.min(1, x * sh2)), [0, 0, 0], [rand(), 0, pDly + u * 0.04, u]);
+                         if (k % 42 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: pDly, u });
+                    }
+
+                    if (i % 2 === 0) {
+                         for (let k = 0; k < 65; k++) {
+                              const u = 0.2 + 0.8 * rand(), v = rand() < 0.5 ? -1 : 1;
+                              const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
+                              const V = fr.dir(norm([rnd(-0.3, 0.3), rnd(-0.3, 0.3), 1])).map(x => x * L2 * rnd(0.03, 0.08));
+                              const hs = rand();
+                              HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.bud, C.mid, V, [hs, 0, pDly, u]);
+                              HAIR.put(fr.pt(P0), fr.pt(P1), fr.pt(P2), C.tip, C.tip, V, [hs, 1, pDly, u]);
+                         }
+                    }
+               }
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(320000);
+               const HAIR = makeBufBuilder(16000);
+               const CONN = makeBufBuilder(7000);
+               const POLLEN = makeBufBuilder(1800);
+               const surfSamples = [];
+
+               const root = [0.06, -2.55, -0.22];
+               const heroC = [-0.04, 0.22, 0.10];
+               const budC = [0.92, -0.58, -0.18];
+
+               addStemCurve(PTS, surfSamples, [-0.02, 0.16, 0.05], [-0.03, 0.19, 0.07], heroC,
+                    [-0.12, -1.1, -0.05], [-0.10, -1.1, -0.04], [-0.08, -1.1, -0.04], root, 0.042, 4800, C.leafB, 0.0);
+               addStemCurve(PTS, surfSamples, [0.85, -0.62, -0.20], [0.88, -0.60, -0.19], budC,
+                    [0.52, -1.4, -0.2], [0.52, -1.4, -0.2], [0.52, -1.4, -0.2], root, 0.028, 3200, C.leafB, 0.0);
+
+               // Serrated dahlia leaves
+               for (let l = 0; l < 4; l++) {
+                    const orig = l < 2 ? [-0.06, -0.95 - l * 0.45, -0.08] : [0.04, -1.15 - (l - 2) * 0.45, -0.10];
+                    const ax = [l < 2 ? -0.75 : 0.78, 0.55, 0.35];
+                    const frL = frame(orig, ax);
+                    const oL = { L: 0.85, W: 0.19, az: l * 0.3, r0: 0.03, phi0: 1.0, a1: 0.3, a2: 0.2, tw: 0.1, bend: 0, k: 0.25, ruf: 0.22, fr: 22, ph: l };
+                    const SL = petalSurface(oL);
+                    for (let i = 0; i < 4200; i++) {
+                         const u = rand(), v = rnd(-1, 1);
+                         const p2 = frL.pt(SL.pos(u, v));
+                         const p0 = [p2[0] * 0.94, p2[1] - 0.03, p2[2] * 0.94];
+                         const col = mix3(C.leafA, C.leafB, u * 0.7 + 0.3 * rand()).map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                         PTS.put(p0, p2, p2, col.map(x => x * 0.75), col, [0, 0, 0], [rand(), 0, 0.0, u]);
+                    }
+               }
+
+               addDahliaHead(PTS, HAIR, surfSamples, heroC, [0.05, 0.28, 0.96], 1.14, C, 0.04, 78, 3100);
+               addDahliaHead(PTS, HAIR, surfSamples, budC, [0.42, 0.48, 0.76], 0.58, C, 0.12, 34, 1400);
+
+               addGossamerWeb(CONN, surfSamples, 3400, 0.22, 1.35);
+
+               for (let i = 0; i < 420; i++) {
+                    const ang = rnd(0, TAU), rr = rnd(0.2, 1.1);
+                    POLLEN.put([heroC[0] + Math.cos(ang) * rr, heroC[1] + Math.sin(ang) * rr, heroC[2] + rnd(-0.1, 0.3)],
+                         [rnd(-0.22, 0.22), rnd(0.22, 0.62), rnd(-0.15, 0.15)], [rnd(0.05, 0.15), rnd(0.02, 0.07), rnd(0.05, 0.15)],
+                         C.pollen, C.spore, [0, 0, 0], [rand(), 0, 0.42, -1.0]);
+               }
+               for (let i = 0; i < 320; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(0.18, 0.48), rnd(-0.12, 0.12)],
+                         [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'dahlia',
+               title: 'Dahlia',
+               latin: 'Dahlia pinnata · Fibonacci Mandala',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 7.0,
+               morphDur: 0.38,
+               yOff: 0.12
+          });
+     </script>
+</body>
+
+</html>
