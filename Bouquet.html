@@ -12,10 +12,10 @@
                top: 20px;
                right: 20px;
                z-index: 20;
-               width: 280px;
+               width: 292px;
                max-height: calc(100vh - 110px);
                overflow-y: auto;
-               padding: 14px;
+               padding: 15px;
                border-radius: 18px;
                background: var(--glass);
                border: 1px solid var(--border);
@@ -26,10 +26,39 @@
                display: flex;
                flex-direction: column;
                gap: 10px;
-               transition: opacity 0.35s ease;
+               transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
           }
 
-          .hud.hidden .composer {
+          .composer.centered {
+               top: 50%;
+               right: auto;
+               left: 50%;
+               transform: translate(-50%, -50%);
+               width: min(440px, calc(100vw - 24px));
+               max-height: calc(100vh - 140px);
+               padding: 20px;
+               box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+          }
+
+          .composer.collapsed {
+               display: none;
+          }
+
+          .edit-pill {
+               position: fixed;
+               top: 20px;
+               right: 20px;
+               z-index: 21;
+               pointer-events: auto;
+               display: none;
+          }
+
+          .edit-pill.visible {
+               display: inline-flex;
+          }
+
+          .hud.hidden .composer,
+          .hud.hidden .edit-pill {
                opacity: 0;
                pointer-events: none;
           }
@@ -38,16 +67,48 @@
                display: flex;
                align-items: center;
                justify-content: space-between;
+               gap: 8px;
                font-size: 11px;
                letter-spacing: 0.14em;
                text-transform: uppercase;
                color: var(--muted);
           }
 
+          .comp-actions {
+               display: flex;
+               gap: 6px;
+               align-items: center;
+               justify-content: space-between;
+          }
+
+          .mini-btn {
+               appearance: none;
+               border: 1px solid var(--border);
+               background: var(--btn-bg);
+               color: var(--muted);
+               font-size: 10px;
+               letter-spacing: 0.06em;
+               text-transform: uppercase;
+               padding: 4px 9px;
+               border-radius: 999px;
+               cursor: pointer;
+               transition: all 0.18s ease;
+          }
+
+          .mini-btn:hover {
+               color: var(--text);
+               background: var(--btn-hover);
+          }
+
           .species-grid {
                display: grid;
                grid-template-columns: 1fr 1fr;
                gap: 5px;
+          }
+
+          .composer.centered .species-grid {
+               grid-template-columns: repeat(3, 1fr);
+               gap: 6px;
           }
 
           .sp-btn {
@@ -100,6 +161,17 @@
                justify-content: center;
           }
 
+          #composeBtn:disabled {
+               opacity: 0.42;
+               cursor: not-allowed;
+               transform: none;
+          }
+
+          #composeBtn.dirty {
+               box-shadow: 0 0 18px rgba(243, 91, 136, 0.45);
+               border-color: rgba(243, 91, 136, 0.85);
+          }
+
           .hint {
                display: none;
           }
@@ -111,7 +183,16 @@
                     right: 12px;
                     left: 12px;
                     width: auto;
-                    max-height: 36vh;
+                    max-height: 44vh;
+               }
+               .composer.centered {
+                    top: 50%;
+                    bottom: auto;
+                    width: calc(100vw - 24px);
+                    max-height: 62vh;
+               }
+               .composer.centered .species-grid {
+                    grid-template-columns: 1fr 1fr;
                }
           }
      </style>
@@ -120,10 +201,19 @@
 <body>
      <canvas id="gl"></canvas>
 
-     <div class="composer" id="composer">
+     <button class="btn edit-pill" id="showComposerBtn">✎ Edit Bouquet</button>
+
+     <div class="composer centered" id="composer">
           <div class="comp-head">
-               <span>Select 2–5 Flowers</span>
-               <span id="pickCount">4 picked</span>
+               <span id="compTitle">Compose Bouquet</span>
+               <span id="pickCount">0 / 5 selected</span>
+          </div>
+          <div class="comp-actions">
+               <div style="display:flex; gap:6px;">
+                    <button class="mini-btn" id="randomBtn" title="Pick a random mix">Random Mix ✦</button>
+                    <button class="mini-btn" id="clearBtn" title="Clear selection">Clear</button>
+               </div>
+               <button class="mini-btn" id="hideComposerBtn" style="display:none;">Hide</button>
           </div>
           <div class="species-grid" id="speciesGrid"></div>
           <div class="comp-row">
@@ -131,7 +221,7 @@
                <button class="btn" data-arr="crescent">Arch</button>
                <button class="btn" data-arr="wreath">Wreath</button>
           </div>
-          <button class="btn primary" id="composeBtn" style="justify-content:center;">Bloom Arrangement ✦</button>
+          <button class="btn primary" id="composeBtn" disabled style="justify-content:center; padding:8px 14px;">Pick 1–5 flowers to Create</button>
      </div>
 
      <script src="flower-core.js"></script>
@@ -164,8 +254,10 @@
                nocturne: { name: 'Neon Twilight', swatch: 'radial-gradient(circle at 35% 35%, #ff82e8, #2b1882)', tint: [0.82, 0.46, 1.0], mix: 0.42, spore: [0.88, 0.64, 1.0] }
           };
 
-          let selectedIds = ['lily', 'lotus', 'sakura', 'sunflower'];
+          let selectedIds = [];
           let arrangement = 'vase';
+          let hasCreated = false;
+          let activeSignature = '';
 
           function tintColor(col, mood) {
                if (!mood.tint || mood.mix <= 0) return col;
@@ -363,11 +455,19 @@
           }
 
           function buildScene(mood) {
-               const PTS = makeBufBuilder(320000);
-               const HAIR = makeBufBuilder(20000);
-               const CONN = makeBufBuilder(8000);
+               const PTS = makeBufBuilder(hasCreated ? 320000 : 16);
+               const HAIR = makeBufBuilder(hasCreated ? 20000 : 16);
+               const CONN = makeBufBuilder(hasCreated ? 8000 : 16);
                const POLLEN = makeBufBuilder(1800);
                const surfSamples = [];
+
+               if (!hasCreated || !selectedIds.length) {
+                    for (let i = 0; i < 340; i++) {
+                         POLLEN.put([rnd(-2.2, 2.2), rnd(-1.9, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(0.18, 0.48), rnd(-0.12, 0.12)],
+                              [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], mood.spore, mood.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+                    }
+                    return { PTS, HAIR, CONN, POLLEN };
+               }
 
                const picks = selectedIds.map(id => SPECIES.find(s => s.id === id)).filter(Boolean);
                const n = picks.length || 1;
@@ -399,6 +499,10 @@
                          const ang = (frac - 0.5) * 2.2;
                          pos = [Math.sin(ang) * 1.05, 0.65 - Math.abs(ang) * 0.55, Math.cos(ang) * 0.25];
                          ax = norm([Math.sin(ang) * 0.55, 0.18, 0.82]);
+                    } else if (n === 1) {
+                         pos = [0, 0.22, 0.12];
+                         ax = norm([0, 0.28, 0.96]);
+                         sc = 0.88;
                     } else {
                          const ang = (i / n) * TAU - Math.PI / 2;
                          pos = [Math.cos(ang) * 0.78, Math.sin(ang) * 0.72 + 0.12, 0.12];
@@ -437,10 +541,35 @@
                return { PTS, HAIR, CONN, POLLEN };
           }
 
-          // Render species picker UI
+          const composerEl = document.getElementById('composer');
+          const compTitle = document.getElementById('compTitle');
           const speciesGrid = document.getElementById('speciesGrid');
           const pickCount = document.getElementById('pickCount');
-          function renderPicker() {
+          const composeBtn = document.getElementById('composeBtn');
+          const hideComposerBtn = document.getElementById('hideComposerBtn');
+          const showComposerBtn = document.getElementById('showComposerBtn');
+
+          const currentSig = () => JSON.stringify({ selectedIds, arrangement });
+
+          function syncCreateButton(flashMax = false) {
+               const n = selectedIds.length;
+               pickCount.textContent = flashMax ? 'Max 5 flowers!' : `${n} / 5 selected`;
+               composeBtn.disabled = n === 0;
+
+               if (n === 0) {
+                    composeBtn.textContent = 'Pick 1–5 flowers to Create';
+                    composeBtn.classList.remove('dirty');
+               } else if (!hasCreated) {
+                    composeBtn.textContent = 'Create & Bloom ✦';
+                    composeBtn.classList.add('dirty');
+               } else {
+                    const dirty = currentSig() !== activeSignature;
+                    composeBtn.textContent = dirty ? 'Create · Apply Changes ✦' : 'Re-create Bouquet';
+                    composeBtn.classList.toggle('dirty', dirty);
+               }
+          }
+
+          function renderPicker(flashMax = false) {
                speciesGrid.innerHTML = '';
                for (const sp of SPECIES) {
                     const btn = document.createElement('button');
@@ -448,43 +577,83 @@
                     btn.innerHTML = `<span class="sp-dot" style="background:${sp.col}"></span><span>${sp.name}</span>`;
                     btn.addEventListener('click', () => {
                          if (selectedIds.includes(sp.id)) {
-                              if (selectedIds.length <= 2) return;
                               selectedIds = selectedIds.filter(x => x !== sp.id);
+                              renderPicker(false);
+                         } else if (selectedIds.length >= 5) {
+                              renderPicker(true);
+                              setTimeout(() => syncCreateButton(false), 1200);
                          } else {
-                              if (selectedIds.length >= 5) selectedIds.shift();
                               selectedIds.push(sp.id);
+                              renderPicker(false);
                          }
-                         pickCount.textContent = `${selectedIds.length} picked`;
-                         renderPicker();
                     });
                     speciesGrid.appendChild(btn);
                }
+               syncCreateButton(flashMax);
           }
           renderPicker();
+
+          document.getElementById('randomBtn').addEventListener('click', () => {
+               const pool = [...SPECIES];
+               for (let i = pool.length - 1; i > 0; i--) {
+                    const j = (Math.random() * (i + 1)) | 0;
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+               }
+               const count = 3 + ((Math.random() * 2) | 0);
+               selectedIds = pool.slice(0, count).map(s => s.id);
+               renderPicker();
+          });
+
+          document.getElementById('clearBtn').addEventListener('click', () => {
+               selectedIds = [];
+               renderPicker();
+          });
 
           document.querySelectorAll('[data-arr]').forEach(btn => {
                btn.addEventListener('click', () => {
                     document.querySelectorAll('[data-arr]').forEach(b => b.classList.remove('on'));
                     btn.classList.add('on');
                     arrangement = btn.dataset.arr;
-                    const active = document.querySelector('.swatch.active') || document.querySelector('.swatch');
-                    if (active) active.click();
+                    syncCreateButton();
                });
+          });
+
+          hideComposerBtn.addEventListener('click', () => {
+               composerEl.classList.add('collapsed');
+               showComposerBtn.classList.add('visible');
+          });
+          showComposerBtn.addEventListener('click', () => {
+               composerEl.classList.remove('collapsed');
+               showComposerBtn.classList.remove('visible');
           });
 
           E.initFlower({
                slug: 'bouquet',
                title: 'Bouquet',
-               latin: 'Custom Arrangement · Pick 2–5 Species',
+               latin: 'Choose Flowers · Click Create to Bloom',
                palettes: PALETTES,
                buildScene,
                bloomDuration: 6.4,
                morphDur: 0.38,
-               yOff: 0.14
+               yOff: 0.14,
+               statusFor: (b, pal) => {
+                    if (!hasCreated) return `${pal.name} · Choose flowers and click Create`;
+                    if (b < 0.05) return `${pal.name} · Bud (${selectedIds.length} species)`;
+                    if (b < 0.45) return `${pal.name} · Unfurling`;
+                    if (b < 0.98) return `${pal.name} · Blooming`;
+                    return `${pal.name} · Full Bloom`;
+               }
           });
 
-          document.getElementById('composeBtn').addEventListener('click', () => {
-               // Trigger full rebuild via active swatch click!
+          composeBtn.addEventListener('click', () => {
+               if (!selectedIds.length) return;
+               hasCreated = true;
+               activeSignature = currentSig();
+               composerEl.classList.remove('centered');
+               compTitle.textContent = 'Edit Bouquet';
+               hideComposerBtn.style.display = 'inline-flex';
+               syncCreateButton();
+
                const active = document.querySelector('.swatch.active') || document.querySelector('.swatch');
                if (active) active.click();
           });

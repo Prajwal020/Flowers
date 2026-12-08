@@ -12,7 +12,7 @@ Open **[`index.html`](index.html)** in any modern browser to explore all species
 | :--- | :--- |
 | **[`index.html`](index.html)** | Botanical gallery with live animated preview cards, category filters, and **Surprise Me** launcher |
 | **[`Tour.html`](Tour.html)** | Auto-play screensaver tour that blooms through all 15 species sequentially with crossfades |
-| **[`Bouquet.html`](Bouquet.html)** | Custom 3D bouquet composer—pick 2 to 5 species and arrange them in a crystal vase, arch, or wreath |
+| **[`Bouquet.html`](Bouquet.html)** | Custom 3D bouquet composer—choose 1 to 5 species, click **Create**, and arrange them in a crystal vase, arch, or wreath |
 
 ### The 15 Species
 
