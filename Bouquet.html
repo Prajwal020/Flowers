@@ -260,7 +260,7 @@
 
           .dedication-banner {
                position: fixed;
-               bottom: 80px;
+               bottom: calc(68px + env(safe-area-inset-bottom));
                left: 50%;
                transform: translateX(-50%);
                z-index: 15;
@@ -276,7 +276,7 @@
                pointer-events: none;
                opacity: 0;
                transition: opacity 0.5s ease;
-               max-width: calc(100vw - 32px);
+               max-width: calc(100vw - 28px);
                text-align: center;
           }
 
@@ -289,22 +289,27 @@
           }
 
           @media (max-width: 720px) {
-               .composer {
-                    top: auto;
-                    bottom: 84px;
-                    right: 12px;
-                    left: 12px;
-                    width: auto;
-                    max-height: 44vh;
-               }
+               .composer,
                .composer.centered {
                     top: 50%;
+                    right: auto;
+                    left: 50%;
                     bottom: auto;
+                    transform: translate(-50%, -50%);
                     width: calc(100vw - 24px);
-                    max-height: 64vh;
+                    max-height: calc(100dvh - 156px);
+                    padding: 15px;
                }
+               .composer .species-grid,
                .composer.centered .species-grid {
                     grid-template-columns: 1fr 1fr;
+               }
+               .sp-btn {
+                    padding: 8px 9px;
+               }
+               .edit-pill {
+                    top: calc(12px + env(safe-area-inset-top));
+                    right: 12px;
                }
           }
      </style>
@@ -880,7 +885,13 @@
                lastShareUrl = location.href.split('?')[0] + q;
                try { history.replaceState(null, '', q); } catch (_) {}
           }
-          if (hasCreated) updateDedicationAndUrl();
+          if (hasCreated) {
+               updateDedicationAndUrl();
+               if (window.innerWidth <= 720) {
+                    composerEl.classList.add('collapsed');
+                    showComposerBtn.classList.add('visible');
+               }
+          }
 
           composeBtn.addEventListener('click', () => {
                if (!stems.length) return;
@@ -890,6 +901,10 @@
                compTitle.textContent = 'Edit Bouquet';
                hideComposerBtn.style.display = 'inline-flex';
                copyLinkBtn.style.display = 'inline-flex';
+               if (window.innerWidth <= 720) {
+                    composerEl.classList.add('collapsed');
+                    showComposerBtn.classList.add('visible');
+               }
                updateDedicationAndUrl();
                syncCreateButton();
 

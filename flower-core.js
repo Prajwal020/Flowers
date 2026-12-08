@@ -882,8 +882,8 @@ void main(){
                const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
                const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
                const asp = cv.width / cv.height;
-               const fVal = Math.min(6 / 2.0, 6 * asp / 1.8) * (cfg.fovScale || 1.0);
-               const psVal = Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5);
+               const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
+               const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6);
                const hairVal = 1.0 + 0.45 * Math.sin(t * 0.55);
 
                if (cfg.onFrame && !paused) {

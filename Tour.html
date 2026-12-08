@@ -110,6 +110,26 @@
                background: linear-gradient(90deg, #f35b88, #b894ff);
                transition: width 0.2s linear;
           }
+
+          @media (max-width: 720px) {
+               .tour-bar {
+                    top: calc(10px + env(safe-area-inset-top));
+                    max-width: calc(100vw - 16px);
+                    padding: 6px 10px;
+                    gap: 6px;
+                    flex-wrap: nowrap;
+                    overflow-x: auto;
+                    justify-content: flex-start;
+                    scrollbar-width: none;
+                    -webkit-overflow-scrolling: touch;
+               }
+               .tour-bar::-webkit-scrollbar {
+                    display: none;
+               }
+               .tour-bar > * {
+                    flex-shrink: 0;
+               }
+          }
      </style>
 </head>
 

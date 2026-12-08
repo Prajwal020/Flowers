@@ -346,10 +346,56 @@
 
           @media (max-width: 640px) {
                main {
-                    padding: 34px 16px 56px;
+                    padding: 28px 14px 48px;
+               }
+               header {
+                    gap: 10px;
+                    margin-bottom: 22px;
+               }
+               .lead {
+                    font-size: 14px;
+               }
+               .experiences {
+                    grid-template-columns: 1fr;
+                    gap: 12px;
+               }
+               .exp-card {
+                    padding: 14px 16px;
+                    flex-wrap: wrap;
+               }
+               .toolbar {
+                    gap: 12px;
+                    margin-bottom: 22px;
+                    padding-bottom: 14px;
+               }
+               .filters {
+                    flex-wrap: nowrap;
+                    overflow-x: auto;
+                    scrollbar-width: none;
+                    -webkit-overflow-scrolling: touch;
+                    width: 100%;
+                    padding-bottom: 2px;
+               }
+               .filters::-webkit-scrollbar {
+                    display: none;
+               }
+               .pill {
+                    flex-shrink: 0;
+                    padding: 7px 13px;
+               }
+               .surprise-btn {
+                    width: 100%;
+                    text-align: center;
                }
                .grid {
                     grid-template-columns: 1fr;
+                    gap: 16px;
+               }
+               .stage {
+                    height: 184px;
+               }
+               .title-row {
+                    flex-wrap: wrap;
                }
           }
      </style>

@@ -278,15 +278,52 @@ input[type="range"]::-webkit-slider-thumb:hover {
           display: none;
      }
      .top-left {
-          top: 14px;
-          left: 16px;
+          top: calc(12px + env(safe-area-inset-top));
+          left: 14px;
+          max-width: calc(100vw - 148px);
+     }
+     .title-tag h1 {
+          font-size: 13px;
+          letter-spacing: 0.18em;
+     }
+     .title-tag .sub {
+          font-size: 10px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
      }
      .dock {
-          bottom: 14px;
-          padding: 8px 12px;
-          gap: 7px;
+          bottom: calc(12px + env(safe-area-inset-bottom));
+          padding: 7px 12px;
+          gap: 8px;
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          justify-content: flex-start;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          max-width: calc(100vw - 16px);
+          opacity: 0.88;
+     }
+     .dock::-webkit-scrollbar {
+          display: none;
+     }
+     .btn {
+          padding: 7px 11px;
+          font-size: 11px;
+          flex-shrink: 0;
+     }
+     .scrubber {
+          flex-shrink: 0;
+     }
+     .palettes {
+          flex-shrink: 0;
+          gap: 8px;
+     }
+     .swatch {
+          width: 18px;
+          height: 18px;
      }
      input[type="range"] {
-          width: 76px;
+          width: 84px;
      }
 }
