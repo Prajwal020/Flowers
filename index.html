@@ -364,8 +364,8 @@
                <div class="eyebrow">Nocturne Herbarium · WebGL Point-Lines</div>
                <h1>Choose a Flower to Bloom</h1>
                <p class="lead">
-                    Fifteen procedural botanical sculptures rendered from hundreds of thousands of WebGL points and gossamer threads.
-                    Every specimen awakens from closed buds when opened or refreshed, reacts to your cursor breeze, and supports Fireflies, Rain, Sumi-e ink print, and ambient sound.
+                    Seventeen procedural botanical sculptures rendered from hundreds of thousands of WebGL points and gossamer threads.
+                    Every specimen awakens from closed buds when opened or refreshed, reacts to your cursor breeze and touch pinch, and supports Fireflies, Rain, Sumi-e ink print, Slow-Mo Loop, and ambient sound.
                </p>
           </header>
 
@@ -373,14 +373,14 @@
                <a class="exp-card" href="Tour.html">
                     <div>
                          <h3>Auto-Play Botanical Tour</h3>
-                         <p>Screensaver mode that blooms through all 15 species automatically with crossfades.</p>
+                         <p>Screensaver mode that blooms through all 17 species automatically with crossfades.</p>
                     </div>
                     <span class="exp-arrow">Start Tour →</span>
                </a>
                <a class="exp-card" href="Bouquet.html">
                     <div>
                          <h3>Custom Bouquet Composer</h3>
-                         <p>Pick any 1–5 species, click Create, and bloom them together inside a shared 3D vase, arch, or wreath.</p>
+                         <p>Pick 1–5 stems (duplicates welcome), customize stem colors, add a note, click Create, and share via link.</p>
                     </div>
                     <span class="exp-arrow">Compose →</span>
                </a>
@@ -388,11 +388,11 @@
 
           <div class="toolbar">
                <div class="filters">
-                    <button class="pill active" data-filter="all">All Species (15)</button>
+                    <button class="pill active" data-filter="all">All Species (17)</button>
                     <button class="pill" data-filter="special">Interactive Physics (5)</button>
-                    <button class="pill" data-filter="radial">Radial &amp; Cupped (8)</button>
-                    <button class="pill" data-filter="branch">Branch &amp; Trailing (4)</button>
-                    <button class="pill" data-filter="exotic">Nocturnal &amp; Exotic (4)</button>
+                    <button class="pill" data-filter="radial">Radial &amp; Cupped (10)</button>
+                    <button class="pill" data-filter="branch">Branch &amp; Trailing (5)</button>
+                    <button class="pill" data-filter="exotic">Nocturnal &amp; Exotic (6)</button>
                </div>
                <button class="surprise-btn" id="surpriseBtn">Surprise Me ✦</button>
           </div>
@@ -400,7 +400,7 @@
           <section class="grid" id="grid"></section>
 
           <footer>
-               Drag to orbit · Scroll to zoom · Space pause · R re-bloom · A atmosphere (Still/Fireflies/Rain) · T theme (Night/Twilight/Sumi-e) · M sound · S save PNG
+               Drag to orbit · Scroll/Pinch zoom · Space pause · R re-bloom · L speed/loop (1×/0.5×/Loop) · A atmo · T theme · M sound · S save PNG
           </footer>
      </main>
 
@@ -495,6 +495,18 @@
                     badge: 'Hover to Snap', tags: ['special', 'exotic'], glow: 'rgba(116, 224, 90, 0.22)',
                     colors: ['#ad0824', '#f52947', '#3d8f29', '#c7e05c'],
                     desc: 'Three crimson-lined jaw traps with interlocking marginal teeth and trigger hairs—linger your cursor inside an open mouth to make it snap shut.'
+               },
+               {
+                    id: 'velvet-rose', file: 'Rose.html', name: 'Velvet Rose', latin: 'Rosa hybrida',
+                    badge: 'S-Curve Spiral', tags: ['radial'], glow: 'rgba(220, 24, 73, 0.24)',
+                    colors: ['#6b0217', '#db0f3d', '#ff7a9e', '#57852e'],
+                    desc: 'Thirty-four golden-angle velvet petals peeling outward in soft S-curves around a deep crimson spiral heart atop thorny stems.'
+               },
+               {
+                    id: 'fern-fungi', file: 'Fern.html', name: 'Fern & Night Fungi', latin: 'Athyrium & Mycena',
+                    badge: 'Uncoil & Glow', tags: ['branch', 'exotic'], glow: 'rgba(82, 238, 198, 0.22)',
+                    colors: ['#1a521a', '#5cb83d', '#38e0d6', '#c2fff0'],
+                    desc: 'Three watch-spring fern fiddleheads uncoiling into feathered fronds beside glowing bioluminescent Mycena mushroom caps.'
                }
           ];
 
@@ -749,6 +761,26 @@
                               ctx.strokeStyle = colors[3]; ctx.globalAlpha = 0.75; ctx.lineWidth = 1.4;
                               ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - side * 8, ly - 10); ctx.stroke();
                          }
+                    }
+               } else if (p.id === 'velvet-rose') {
+                    const N = 46, g = Math.PI * (3 - Math.sqrt(5));
+                    for (let i = 0; i < N; i++) {
+                         const frac = i / N, r = (5 + 48 * Math.pow(frac, 0.72)) * pulse, a = i * g + tt * 0.06;
+                         const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+                         dot(px, py, 3.2 + frac * 5.2, frac < 0.35 ? colors[0] : frac < 0.78 ? colors[1] : colors[2], 0.5 + 0.4 * frac);
+                    }
+               } else if (p.id === 'fern-fungi') {
+                    const uncoil = 0.6 + 0.4 * Math.sin(tt * 0.7);
+                    for (let s = 0; s < 26; s++) {
+                         const t = s / 25, ang = t * 1.1 * uncoil + Math.max(0, t - uncoil) * 7.0;
+                         const px = cx - 18 + Math.sin(ang) * (18 + t * 55), py = cy + 52 - Math.cos(ang) * (18 + t * 55);
+                         dot(px, py, 2.5 - t * 1.1, colors[1], 0.82);
+                    }
+                    for (const [mx, my, mr] of [[cx + 32, cy + 32, 16], [cx + 54, cy + 44, 11], [cx + 12, cy + 46, 12]]) {
+                         ctx.strokeStyle = colors[2]; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.4;
+                         ctx.beginPath(); ctx.moveTo(mx, my + 24); ctx.lineTo(mx, my); ctx.stroke();
+                         dot(mx, my, mr * 0.55 * pulse, colors[2], 0.78);
+                         dot(mx, my - 2, mr * 0.3 * pulse, colors[3], 0.9);
                     }
                }
                ctx.globalAlpha = 1;

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <title>Fern & Bioluminescent Forest — Living Point-Lines</title>
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script src="flower-core.js"></script>
+     <script>
+          const E = window.FlowerEngine;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, addGossamerWeb } = E;
+
+          const PALETTES = {
+               woodland: {
+                    name: 'Woodland Moss', swatch: 'radial-gradient(circle at 35% 35%, #8cf278, #144d24)',
+                    fernA: [0.10, 0.32, 0.10], fernB: [0.36, 0.72, 0.24], fiddle: [0.56, 0.84, 0.32],
+                    capA: [0.22, 0.88, 0.84], capB: [0.76, 1.0, 0.94], gill: [0.52, 0.98, 0.96],
+                    mossA: [0.08, 0.22, 0.08], mossB: [0.20, 0.44, 0.14],
+                    pollen: [0.56, 1.0, 0.86], spore: [0.46, 0.94, 0.88]
+               },
+               biolum: {
+                    name: 'Abyssal Cyan', swatch: 'radial-gradient(circle at 35% 35%, #80ffe8, #0c3d69)',
+                    fernA: [0.06, 0.28, 0.34], fernB: [0.18, 0.68, 0.64], fiddle: [0.42, 0.94, 0.84],
+                    capA: [0.28, 0.56, 1.0], capB: [0.76, 0.96, 1.0], gill: [0.54, 0.88, 1.0],
+                    mossA: [0.06, 0.18, 0.24], mossB: [0.14, 0.38, 0.42],
+                    pollen: [0.58, 0.94, 1.0], spore: [0.44, 0.82, 1.0]
+               },
+               autumn: {
+                    name: 'Autumn Bracken', swatch: 'radial-gradient(circle at 35% 35%, #ffc766, #6e2d0e)',
+                    fernA: [0.32, 0.22, 0.06], fernB: [0.82, 0.50, 0.12], fiddle: [0.98, 0.78, 0.26],
+                    capA: [0.94, 0.52, 0.22], capB: [1.0, 0.88, 0.62], gill: [1.0, 0.80, 0.44],
+                    mossA: [0.18, 0.20, 0.06], mossB: [0.40, 0.36, 0.10],
+                    pollen: [1.0, 0.82, 0.36], spore: [1.0, 0.70, 0.34]
+               },
+               moonlit: {
+                    name: 'Ghost Fungi', swatch: 'radial-gradient(circle at 35% 35%, #f0e6ff, #422e70)',
+                    fernA: [0.14, 0.24, 0.36], fernB: [0.42, 0.58, 0.78], fiddle: [0.74, 0.84, 0.98],
+                    capA: [0.68, 0.44, 0.98], capB: [0.96, 0.88, 1.0], gill: [0.86, 0.72, 1.0],
+                    mossA: [0.10, 0.14, 0.24], mossB: [0.24, 0.32, 0.48],
+                    pollen: [0.90, 0.82, 1.0], spore: [0.78, 0.66, 1.0]
+               }
+          };
+
+          function evalFernSpine(origin, leanX, leanZ, height, t, uncoil) {
+               // Parametric fern frond uncoiling from a logarithmic watch-spring fiddlehead!
+               const N = 40;
+               const steps = Math.max(1, Math.round(t * N));
+               let x = origin[0], y = origin[1], z = origin[2];
+               const seg = (height * t) / steps;
+               let dirX = leanX * 0.2, dirY = 1.0, dirZ = leanZ * 0.2;
+
+               for (let i = 0; i < steps; i++) {
+                    const s = (i + 0.5) / N;
+                    // Curve outward gently once uncurled; coil tightly past `uncoil`
+                    const past = Math.max(0, s - uncoil);
+                    const curlAngle = (s * 0.68 * uncoil) + past * 10.5;
+                    const c = Math.cos(curlAngle), sn = Math.sin(curlAngle);
+                    const archDir = norm([leanX * s + sn * (1 - uncoil * 0.4) * 0.65, c, leanZ * s + 0.18]);
+                    dirX = archDir[0]; dirY = archDir[1]; dirZ = archDir[2];
+                    x += dirX * seg;
+                    y += dirY * seg;
+                    z += dirZ * seg;
+               }
+               return { pos: [x, y, z], dir: norm([dirX, dirY, dirZ]) };
+          }
+
+          function addFernFrond(PTS, HAIR, surfSamples, origin, leanX, leanZ, height, C, delay) {
+               // Spine + 24 pairs of feathered pinnae leaflets uncurling with the frond!
+               for (let i = 0; i < 4200; i++) {
+                    const t = rand(), th = rnd(0, TAU), rad = 0.022 * (1 - t * 0.65);
+                    const s0 = evalFernSpine(origin, leanX, leanZ, height * 0.62, t, 0.12);
+                    const s1 = evalFernSpine(origin, leanX, leanZ, height * 0.84, t, 0.54);
+                    const s2 = evalFernSpine(origin, leanX, leanZ, height, t, 1.00);
+                    const ox = Math.cos(th) * rad, oz = Math.sin(th) * rad;
+                    const p0 = [s0.pos[0] + ox, s0.pos[1], s0.pos[2] + oz];
+                    const p1 = [s1.pos[0] + ox, s1.pos[1], s1.pos[2] + oz];
+                    const p2 = [s2.pos[0] + ox, s2.pos[1], s2.pos[2] + oz];
+                    const col1 = mix3(C.fernA, C.fernB, t).map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                    const col0 = mix3(C.fernA, C.fiddle, t * 0.7).map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                    PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand(), 0, delay + t * 0.16, t]);
+                    if (i % 45 === 0) surfSamples.push({ p0, p1, p2, delay: delay + t * 0.16, u: t });
+               }
+
+               const pairs = 24;
+               for (let p = 0; p < pairs; p++) {
+                    const t = 0.16 + (p / (pairs - 1)) * 0.80;
+                    const s0 = evalFernSpine(origin, leanX, leanZ, height * 0.62, t, 0.12);
+                    const s1 = evalFernSpine(origin, leanX, leanZ, height * 0.84, t, 0.54);
+                    const s2 = evalFernSpine(origin, leanX, leanZ, height, t, 1.00);
+                    const pinnaLen = 0.58 * Math.sin(Math.PI * Math.pow((t - 0.12) / 0.88, 0.62)) * (height / 2.2);
+                    const dly = delay + t * 0.24;
+
+                    for (let side = -1; side <= 1; side += 2) {
+                         const sideDir0 = norm([side * 0.35 + s0.dir[0] * 0.3, s0.dir[1] * 0.4, 0.3]);
+                         const sideDir1 = norm([side * 0.85, 0.15, 0.25]);
+                         const sideDir2 = norm([side * 0.96, 0.08, 0.24]);
+                         for (let k = 0; k < 720; k++) {
+                              const u = rand(), v = rnd(-1, 1);
+                              const lobe = Math.sin(u * 18) * 0.018 * (1 - u * 0.4);
+                              const w = 0.068 * Math.sin(Math.PI * Math.pow(u, 0.7)) * (1 + 0.35 * Math.sin(u * 22));
+                              const p0 = [
+                                   s0.pos[0] + sideDir0[0] * u * pinnaLen * 0.16,
+                                   s0.pos[1] + sideDir0[1] * u * pinnaLen * 0.16 + v * w * 0.25,
+                                   s0.pos[2] + sideDir0[2] * u * pinnaLen * 0.16
+                              ];
+                              const p1 = [
+                                   s1.pos[0] + sideDir1[0] * u * pinnaLen * 0.65,
+                                   s1.pos[1] + sideDir1[1] * u * pinnaLen * 0.65 + v * w * 0.72 + lobe,
+                                   s1.pos[2] + sideDir1[2] * u * pinnaLen * 0.65
+                              ];
+                              const p2 = [
+                                   s2.pos[0] + sideDir2[0] * u * pinnaLen,
+                                   s2.pos[1] + sideDir2[1] * u * pinnaLen + v * w + lobe,
+                                   s2.pos[2] + sideDir2[2] * u * pinnaLen + Math.abs(v) * 0.02
+                              ];
+                              const c1 = mix3(C.fernA, C.fernB, smooth(0.1, 0.9, u)).map(x => Math.min(1, x * rnd(0.8, 1.18)));
+                              const c0 = C.fiddle.map(x => x * 0.8);
+                              PTS.put(p0, p1, p2, c0, c1, [0, 0, 0], [rand(), 0, dly + u * 0.04, u]);
+                              if (k % 90 === 0) surfSamples.push({ p0, p1, p2, delay: dly, u });
+                         }
+                         // Fine fern spore hairs
+                         for (let k = 0; k < 14; k++) {
+                              const u = 0.2 + 0.8 * rand();
+                              const pt2 = [s2.pos[0] + sideDir2[0] * u * pinnaLen, s2.pos[1] + sideDir2[1] * u * pinnaLen, s2.pos[2] + sideDir2[2] * u * pinnaLen];
+                              const pt0 = [s0.pos[0] + sideDir0[0] * u * pinnaLen * 0.16, s0.pos[1], s0.pos[2]];
+                              const hs = rand();
+                              HAIR.put(pt0, pt2, pt2, C.fiddle, C.fernB, [0, 0.03, 0.02], [hs, 0, dly, u]);
+                              HAIR.put(pt0, pt2, pt2, C.fiddle, C.fiddle, [0, 0.03, 0.02], [hs, 1, dly, u]);
+                         }
+                    }
+               }
+          }
+
+          function addMushroom(PTS, HAIR, POLLEN, surfSamples, base, height, capR, tiltX, C, delay) {
+               const top2 = [base[0] + tiltX, base[1] + height, base[2] + 0.08];
+               const top1 = [base[0] + tiltX * 0.65, base[1] + height * 0.72, base[2] + 0.05];
+               const top0 = [base[0] + tiltX * 0.2, base[1] + height * 0.24, base[2] + 0.02];
+
+               // Slender glowing stipe
+               for (let i = 0; i < 1200; i++) {
+                    const t = rand(), th = rnd(0, TAU), r = 0.018 * (1.2 - 0.4 * t);
+                    const pAt = (tp) => [base[0] + (tp[0] - base[0]) * t + Math.cos(th) * r, base[1] + (tp[1] - base[1]) * t, base[2] + (tp[2] - base[2]) * t + Math.sin(th) * r];
+                    const c = mix3(C.mossB, C.capB, t).map(x => Math.min(1, x * rnd(0.8, 1.15)));
+                    PTS.put(pAt(top0), pAt(top1), pAt(top2), c.map(x => x * 0.5), c, [0, 0, 0], [rand(), 0, delay, t]);
+               }
+
+               // Translucent bell cap
+               for (let i = 0; i < 3800; i++) {
+                    const u = rand(), th = rnd(0, TAU);
+                    const r = capR * Math.sin(u * Math.PI * 0.55);
+                    const hDrop = capR * 0.85 * (1 - Math.cos(u * Math.PI * 0.52));
+                    const ridge = 1 + 0.05 * Math.cos(th * 24) * u;
+                    const p2 = [top2[0] + Math.cos(th) * r * ridge, top2[1] + 0.04 - hDrop, top2[2] + Math.sin(th) * r * ridge];
+                    const p1 = [top1[0] + Math.cos(th) * r * 0.65, top1[1] + 0.02 - hDrop * 0.65, top1[2] + Math.sin(th) * r * 0.65];
+                    const p0 = [top0[0] + Math.cos(th) * r * 0.22, top0[1] - hDrop * 0.25, top0[2] + Math.sin(th) * r * 0.22];
+                    const c1 = mix3(C.capA, C.capB, smooth(0.4, 1.0, u)).map(x => Math.min(1, x * rnd(0.85, 1.2)));
+                    PTS.put(p0, p1, p2, c1.map(x => x * 0.35), c1, [0, 0, 0], [rand(), 0, delay + 0.08, u]);
+                    if (i % 55 === 0) surfSamples.push({ p0, p1, p2, delay: delay + 0.08, u });
+               }
+
+               // Radial glowing gills underneath cap in HAIR
+               for (let g = 0; g < 24; g++) {
+                    const a = (g / 24) * TAU;
+                    const sd = rand();
+                    const rim2 = [top2[0] + Math.cos(a) * capR * 0.95, top2[1] - capR * 0.45, top2[2] + Math.sin(a) * capR * 0.95];
+                    const rim0 = [top0[0] + Math.cos(a) * capR * 0.20, top0[1] - capR * 0.12, top0[2] + Math.sin(a) * capR * 0.20];
+                    HAIR.put(top0, top2, top2, C.mossB, C.gill, [0, 0, 0], [sd, 0, delay + 0.1, 0.2]);
+                    HAIR.put(rim0, rim2, rim2, C.mossB, C.gill, [0, 0, 0], [sd, 0, delay + 0.1, 1.0]);
+               }
+
+               // Bioluminescent spores rising from cap
+               for (let m = 0; m < 48; m++) {
+                    POLLEN.put([top2[0] + rnd(-capR, capR), top2[1] - 0.05, top2[2] + rnd(-capR, capR)],
+                         [rnd(-0.18, 0.18), rnd(0.24, 0.68), rnd(-0.14, 0.14)], [rnd(0.05, 0.14), rnd(0.02, 0.08), rnd(0.05, 0.14)],
+                         C.pollen, C.pollen, [0, 0, 0], [rand(), 0, delay + 0.2, -1.0]);
+               }
+          }
+
+          function buildScene(C) {
+               const PTS = makeBufBuilder(300000);
+               const HAIR = makeBufBuilder(16000);
+               const CONN = makeBufBuilder(6500);
+               const POLLEN = makeBufBuilder(1800);
+               const surfSamples = [];
+
+               // Mossy woodland floor mound
+               for (let i = 0; i < 18000; i++) {
+                    const r = Math.sqrt(rand()) * 1.65, th = rnd(0, TAU);
+                    const y = -1.28 + 0.18 * Math.exp(-(r * r) / 0.8) + 0.03 * Math.sin(r * 12 + th * 3);
+                    const p = [Math.cos(th) * r, y, Math.sin(th) * r * 0.72];
+                    const col = mix3(C.mossA, C.mossB, smooth(0.0, 1.4, 1.4 - r) * rnd(0.7, 1.15)).map(x => Math.min(1, x));
+                    PTS.put(p, p, p, col, col, [0, 0, 0], [rand(), 0, 0.0, r / 1.65]);
+               }
+
+               // 3 uncoiling fern fiddleheads
+               addFernFrond(PTS, HAIR, surfSamples, [-0.15, -1.16, -0.10], -0.82, 0.35, 2.35, C, 0.04);
+               addFernFrond(PTS, HAIR, surfSamples, [0.08, -1.14, -0.05], 0.68, 0.42, 2.05, C, 0.16);
+               addFernFrond(PTS, HAIR, surfSamples, [-0.02, -1.18, 0.12], -0.16, 0.75, 1.68, C, 0.28);
+
+               // Cluster of glowing Mycena fungi at the mossy base
+               const fungi = [
+                    { b: [-0.52, -1.20, 0.34], h: 0.56, r: 0.22, tx: -0.10, dly: 0.12 },
+                    { b: [-0.36, -1.22, 0.48], h: 0.40, r: 0.16, tx: -0.04, dly: 0.20 },
+                    { b: [-0.68, -1.24, 0.24], h: 0.32, r: 0.13, tx: -0.12, dly: 0.28 },
+                    { b: [0.46, -1.18, 0.36], h: 0.62, r: 0.24, tx: 0.12, dly: 0.15 },
+                    { b: [0.64, -1.22, 0.28], h: 0.42, r: 0.17, tx: 0.14, dly: 0.25 },
+                    { b: [0.30, -1.20, 0.52], h: 0.34, r: 0.14, tx: 0.04, dly: 0.32 },
+                    { b: [0.02, -1.22, 0.46], h: 0.48, r: 0.19, tx: 0.02, dly: 0.22 }
+               ];
+               for (const f of fungi) addMushroom(PTS, HAIR, POLLEN, surfSamples, f.b, f.h, f.r, f.tx, C, f.dly);
+
+               addGossamerWeb(CONN, surfSamples, 3400, 0.22, 1.35);
+
+               for (let i = 0; i < 360; i++) {
+                    POLLEN.put([rnd(-2.2, 2.2), rnd(-1.6, 1.8), rnd(-1.3, 1.2)], [rnd(-0.16, 0.16), rnd(0.18, 0.52), rnd(-0.12, 0.12)],
+                         [rnd(0.05, 0.16), rnd(0.02, 0.08), rnd(0.05, 0.16)], C.spore, C.spore, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
+
+               return { PTS, HAIR, CONN, POLLEN };
+          }
+
+          E.initFlower({
+               slug: 'fern-fungi',
+               title: 'Athyrium',
+               latin: 'Fern Croziers & Bioluminescent Fungi',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 7.0,
+               morphDur: 0.42,
+               yOff: 0.10
+          });
+     </script>
+</body>
+
+</html>

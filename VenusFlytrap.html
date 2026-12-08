@@ -94,18 +94,20 @@ void main(){
   if (uCoord < -3.5) {
     float life = fract(uT * 0.035 + s * 15.1);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
+    p = mix(p, p * 0.72 + vec3(0.0, 0.22, 0.18), 0.36 * uBloom);
     p += 0.14 * flow(p * 1.1, uT * 0.8);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
     float md = length(sp - uMouseNDC);
-    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 10.0) * 0.35;
+    vec2 lantern = (uMouseNDC - sp) * exp(-md * md * 2.6) * 0.55;
+    q += vec3(lantern.x + uMouseVel.x * 0.16, lantern.y - uMouseVel.y * 0.16, 0.22) * exp(-md * md * 1.8);
     w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
     float blink = pow(0.5 + 0.5 * sin(uT * (1.7 + s * 2.1) + delay * 40.0), 2.5);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
     vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
-    vC = vec4(col, uAlpha * (0.12 + 0.88 * blink) * sin(life * 3.14159));
+    vC = vec4(col, uAlpha * (0.14 + 0.86 * blink) * sin(life * 3.14159));
     vMode = 2.0;
     return;
   }

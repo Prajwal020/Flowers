@@ -277,10 +277,11 @@
                          <div class="sub" id="statusText">${cfg.latin || ''}</div>
                     </div>
                </div>
-               <div class="hint">${cfg.hint || 'Drag to orbit · Scroll to zoom · Double-click reset<br>Click pulse · R re-bloom · A atmo · T theme · H UI'}</div>
+               <div class="hint">${cfg.hint || 'Drag to orbit · Scroll/Pinch zoom · Double-click reset<br>Click pulse · R re-bloom · L speed/loop · A atmo · T theme · H UI'}</div>
                <div class="dock active" id="dock">
                     <button class="btn primary" id="rebloomBtn" title="Replay bloom (R)">Re-bloom</button>
                     <button class="btn" id="pauseBtn" title="Pause / Resume (Space)">Pause</button>
+                    <button class="btn" id="speedBtn" title="Cycle speed / continuous loop (L)">1×</button>
                     <div class="sep"></div>
                     <div class="scrubber">
                          <label id="stageLabel">0%</label>
@@ -303,6 +304,7 @@
                stageLabel: document.getElementById('stageLabel'),
                statusText: document.getElementById('statusText'),
                pauseBtn: document.getElementById('pauseBtn'),
+               speedBtn: document.getElementById('speedBtn'),
                rebloomBtn: document.getElementById('rebloomBtn'),
                atmoBtn: document.getElementById('atmoBtn'),
                themeBtn: document.getElementById('themeBtn'),
@@ -361,22 +363,24 @@ void main(){
     return;
   }
 
-  // Atmosphere: Blinking Fireflies (-4.0)
+  // Atmosphere: Blinking Fireflies (-4.0) with gentle bloom gather & lantern cursor attraction
   if (uCoord < -3.5) {
     float life = fract(uT * 0.035 + s * 15.1);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
+    p = mix(p, p * 0.72 + vec3(0.0, 0.22, 0.18), 0.36 * uBloom);
     p += 0.14 * flow(p * 1.1, uT * 0.8);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
     float md = length(sp - uMouseNDC);
-    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 10.0) * 0.35;
+    vec2 lantern = (uMouseNDC - sp) * exp(-md * md * 2.6) * 0.55;
+    q += vec3(lantern.x + uMouseVel.x * 0.16, lantern.y - uMouseVel.y * 0.16, 0.22) * exp(-md * md * 1.8);
     w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
     float blink = pow(0.5 + 0.5 * sin(uT * (1.7 + s * 2.1) + delay * 40.0), 2.5);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
     vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
-    vC = vec4(col, uAlpha * (0.12 + 0.88 * blink) * sin(life * 3.14159));
+    vC = vec4(col, uAlpha * (0.14 + 0.86 * blink) * sin(life * 3.14159));
     vMode = 2.0;
     return;
   }
@@ -604,10 +608,13 @@ void main(){
                { name: 'Sumi-e', bg: [0.955, 0.935, 0.890], ink: 1.0 }
           ];
           const ATMOS = ['Still', 'Fireflies', 'Rain'];
-          let themeIdx = 0, atmoIdx = 0;
+          const SPEEDS = ['1×', '0.5×', 'Loop'];
+          let themeIdx = 0, atmoIdx = 0, speedIdx = 0, loopDir = 1, loopHold = 0;
 
           const mouse = { x: 0, y: 0, tx: 0, ty: 0, ndcX: 0, ndcY: 0, vx: 0, vy: 0 };
           const orbit = { yaw: cfg.initYaw || 0, pitch: cfg.initPitch || 0, tYaw: cfg.initYaw || 0, tPitch: cfg.initPitch || 0, dragging: false, lx: 0, ly: 0, downX: 0, downY: 0 };
+          const pointers = new Map();
+          let pinchDist = 0, wasPinching = false;
           let zoom = cfg.initZoom || 1.0, tZoom = cfg.initZoom || 1.0;
           let paused = false, scrubbing = false;
           let t = 0, bloom = 0, pulse = 0, nextChime = 0.15;
@@ -628,11 +635,21 @@ void main(){
                bloom = 0;
                pulse = 0;
                nextChime = 0.15;
+               loopDir = 1;
+               loopHold = 0;
                if (cfg.onReset) cfg.onReset(dynamicState, B, gl);
                if (paused) {
                     paused = false;
                     ui.pauseBtn.textContent = 'Pause';
                }
+               wakeDock();
+          }
+
+          function cycleSpeed() {
+               speedIdx = (speedIdx + 1) % SPEEDS.length;
+               ui.speedBtn.textContent = SPEEDS[speedIdx];
+               ui.speedBtn.classList.toggle('on', speedIdx !== 0);
+               if (speedIdx === 2) { loopDir = bloom >= 0.99 ? -1 : 1; loopHold = 0; }
                wakeDock();
           }
 
@@ -653,12 +670,33 @@ void main(){
           }
 
           cv.addEventListener('pointerdown', e => {
-               orbit.dragging = true;
-               orbit.lx = orbit.downX = e.clientX;
-               orbit.ly = orbit.downY = e.clientY;
+               pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                cv.setPointerCapture(e.pointerId);
+               if (pointers.size === 2) {
+                    const pts = [...pointers.values()];
+                    pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    wasPinching = true;
+                    orbit.dragging = false;
+               } else if (pointers.size === 1) {
+                    wasPinching = false;
+                    orbit.dragging = true;
+                    orbit.lx = orbit.downX = e.clientX;
+                    orbit.ly = orbit.downY = e.clientY;
+               }
           });
           cv.addEventListener('pointermove', e => {
+               if (pointers.has(e.pointerId)) {
+                    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+               }
+               if (pointers.size === 2) {
+                    const pts = [...pointers.values()];
+                    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    if (pinchDist > 4 && d > 4) {
+                         tZoom = clamp(tZoom * (d / pinchDist), 0.65, 2.3);
+                    }
+                    pinchDist = d;
+                    return;
+               }
                const nx = (e.clientX / W) * 2 - 1;
                const ny = (e.clientY / H) * 2 - 1;
                mouse.vx = clamp(mouse.vx + (nx - mouse.tx) * 2.8, -1.6, 1.6);
@@ -674,14 +712,18 @@ void main(){
                     orbit.ly = e.clientY;
                }
           });
-          cv.addEventListener('pointerup', e => {
+          const endPointer = e => {
+               pointers.delete(e.pointerId);
+               if (pointers.size < 2) pinchDist = 0;
                if (!orbit.dragging) return;
                orbit.dragging = false;
-               if (Math.hypot(e.clientX - orbit.downX, e.clientY - orbit.downY) < 6) {
+               if (!wasPinching && Math.hypot(e.clientX - orbit.downX, e.clientY - orbit.downY) < 6) {
                     pulse = 1.0;
                     sound.chime(-1, 0.12);
                }
-          });
+          };
+          cv.addEventListener('pointerup', endPointer);
+          cv.addEventListener('pointercancel', endPointer);
           cv.addEventListener('wheel', e => {
                e.preventDefault();
                tZoom = clamp(tZoom * Math.exp(-e.deltaY * 0.0008), 0.65, 2.3);
@@ -701,6 +743,7 @@ void main(){
                ui.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
                wakeDock();
           });
+          ui.speedBtn.addEventListener('click', cycleSpeed);
           ui.atmoBtn.addEventListener('click', cycleAtmo);
           ui.themeBtn.addEventListener('click', cycleTheme);
           ui.soundBtn.addEventListener('click', () => {
@@ -753,6 +796,8 @@ void main(){
                     cycleTheme();
                } else if (e.key === 'm' || e.key === 'M') {
                     ui.soundBtn.click();
+               } else if (e.key === 'l' || e.key === 'L') {
+                    cycleSpeed();
                }
           });
 
@@ -780,11 +825,33 @@ void main(){
                last = now;
                if (!paused) {
                     t += dt;
-                    if (!scrubbing && bloom < 1.0) {
-                         bloom = Math.min(1.0, bloom + dt / bloomDuration);
-                         if (bloom >= nextChime) {
-                              sound.chime(Math.floor(nextChime * 7), 0.08);
-                              nextChime += 0.24;
+                    if (!scrubbing) {
+                         const rate = speedIdx === 1 ? 0.5 : 1.0;
+                         if (speedIdx === 2) {
+                              if (loopHold > 0) {
+                                   loopHold -= dt;
+                              } else if (loopDir === 1) {
+                                   bloom = Math.min(1.0, bloom + dt / bloomDuration);
+                                   if (bloom >= nextChime) {
+                                        sound.chime(Math.floor(nextChime * 7), 0.08);
+                                        nextChime += 0.24;
+                                   }
+                                   if (bloom >= 1.0) { loopDir = -1; loopHold = 3.2; }
+                              } else {
+                                   bloom = Math.max(0.0, bloom - (dt * 0.72) / bloomDuration);
+                                   if (bloom <= 0.0) {
+                                        loopDir = 1;
+                                        loopHold = 0.8;
+                                        nextChime = 0.15;
+                                        if (cfg.onReset) cfg.onReset(dynamicState, B, gl);
+                                   }
+                              }
+                         } else if (bloom < 1.0) {
+                              bloom = Math.min(1.0, bloom + (dt * rate) / bloomDuration);
+                              if (bloom >= nextChime) {
+                                   sound.chime(Math.floor(nextChime * 7), 0.08);
+                                   nextChime += 0.24;
+                              }
                          }
                     }
                }
