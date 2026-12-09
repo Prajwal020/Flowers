@@ -6,12 +6,13 @@ import { rand, rnd, mix3, makeBufBuilder, resetSeed } from '../math/prng.js';
 import { sortBufferBySeed } from '../geometry/lod.js';
 
 /**
- * Generates gossamer thread segments pairing horizontally proximate sample points in spatial Y-bins.
+ * Generates multi-angle 3D gossamer silk threads bridging neighboring petal and stem regions
+ * without horizontal scanline banding.
  */
 export function addGossamerWeb(CONN, surfSamples, count = 4800, dxMin = 0.22, dxMax = 1.35) {
      if (!surfSamples.length) return;
      const bins = new Map();
-     const bh = 0.024;
+     const bh = 0.09;
      surfSamples.forEach((s, i) => {
           const k = Math.floor(s.p2[1] / bh);
           if (!bins.has(k)) bins.set(k, []);
@@ -19,23 +20,38 @@ export function addGossamerWeb(CONN, surfSamples, count = 4800, dxMin = 0.22, dx
      });
      let made = 0;
      let guard = 0;
-     while (made < count && guard++ < count * 35) {
+     const dMin = Math.max(0.14, dxMin * 0.8);
+     const dMax = Math.max(dMin + 0.3, Math.min(1.25, dxMax));
+     while (made < count && guard++ < count * 38) {
           const a = surfSamples[(rand() * surfSamples.length) | 0];
-          const row = bins.get(Math.floor(a.p2[1] / bh) + ((rand() * 3) | 0) - 1);
+          const binOffset = ((rand() * 7) | 0) - 3; // span vertical neighbors for natural diagonal filaments
+          const row = bins.get(Math.floor(a.p2[1] / bh) + binOffset);
           if (!row) continue;
           const b = surfSamples[row[(rand() * row.length) | 0]];
           const dx = Math.abs(a.p2[0] - b.p2[0]);
-          if (dx < dxMin || dx > dxMax) continue;
-          const dz = -rnd(0.18, 0.45);
-          const g = rnd(0.3, 0.9);
-          const col = [g, g * 0.95, g * 0.93];
-          const col0 = [g * 0.3, g * 0.3, g * 0.3];
-          const az0 = Math.min(a.p0[2], b.p0[2]) + dz;
-          const az1 = Math.min(a.p1[2], b.p1[2]) + dz;
-          const az2 = Math.min(a.p2[2], b.p2[2]) + dz;
+          const dy = Math.abs(a.p2[1] - b.p2[1]);
+          const dz = Math.abs(a.p2[2] - b.p2[2]);
+          const d3 = Math.hypot(dx, dy, dz);
+          if (d3 < dMin || d3 > dMax) continue;
+          if (dx > 0.24 && dy < 0.04) continue; // prevent artificial horizontal stripe alignment
+          const dzA = -rnd(0.10, 0.36);
+          const dzB = -rnd(0.10, 0.36);
+          const g = rnd(0.24, 0.62);
+          const col = [g, g * 0.96, g * 0.92];
+          const col0 = [g * 0.28, g * 0.28, g * 0.28];
           const sd = rand();
-          CONN.put([a.p0[0], a.p0[1], az0], [a.p1[0], a.p1[1], az1], [a.p2[0], a.p2[1], az2], col0, col, [0, 0, 0], [sd, 0, a.delay, a.u]);
-          CONN.put([b.p0[0], b.p0[1], az0], [b.p1[0], b.p1[1], az1], [b.p2[0], b.p2[1], az2], col0, col, [0, 0, 0], [sd, 0, b.delay, b.u]);
+          CONN.put(
+               [a.p0[0], a.p0[1], a.p0[2] + dzA],
+               [a.p1[0], a.p1[1], a.p1[2] + dzA],
+               [a.p2[0], a.p2[1], a.p2[2] + dzA],
+               col0, col, [0, 0, 0], [sd, 0, a.delay, a.u]
+          );
+          CONN.put(
+               [b.p0[0], b.p0[1], b.p0[2] + dzB],
+               [b.p1[0], b.p1[1], b.p1[2] + dzB],
+               [b.p2[0], b.p2[1], b.p2[2] + dzB],
+               col0, col, [0, 0, 0], [sd, 0, b.delay, b.u]
+          );
           made++;
      }
 }

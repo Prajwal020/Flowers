@@ -85,7 +85,7 @@
                     if (r / radius > 0.95) col = mix3(col, [0.52, 0.58, 0.24], 0.55);
                     if (Math.abs(Math.sin(th * 9)) > 0.985) col = mix3(col, C.padB, 0.6);
                     col = col.map(x => Math.min(1, x * rnd(0.8, 1.15)));
-                    PTS.put(p0, p1, p2, col.map(x => x * 0.8), col, [0, 0, 0], [rand(), 0, 0.0, r / radius]);
+                    PTS.put(p0, p1, p2, col.map(x => x * 0.8), col, [0, 0, 0], [rand() * 0.26, 0, 0.0, r / radius]);
                }
 
                // Concentric expanding water ripple rings in CONN
@@ -196,7 +196,7 @@
                               let c0 = mix3(C.bud, C.budTip, smooth(0.35, 0.95, u));
                               if (rIdx > 0) c0 = c0.map(x => x * 0.75);
 
-                              const grain = rnd(0.86, 1.16) * (rand() < 0.03 ? 1.4 : 1.0);
+                              const grain = rnd(0.86, 1.14) * (rand() < 0.03 ? 1.18 : 1.0);
                               const sh2 = (0.42 + 0.75 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
                               const sh0 = (0.38 + 0.72 * Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2])) * grain;
                               c1 = c1.map(x => Math.min(1, x * sh2));

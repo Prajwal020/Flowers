@@ -524,6 +524,15 @@ export function initFlower(cfg) {
           else if (e.key === '+' || e.key === '=') camCtrl.nudgeZoom(1.12);
           else if (e.key === '-' || e.key === '_') camCtrl.nudgeZoom(1 / 1.12);
           else if (e.key === '0') camCtrl.reset();
+          else if (e.key === '1' || e.key === '2' || e.key === '3') {
+               const k = e.key === '1' ? 'front' : (e.key === '2' ? 'oblique' : 'detail');
+               if (reducedMotion) notify('Camera presets disabled under reduced motion');
+               else {
+                    camCtrl.applyPreset(k);
+                    if (ui.camBtns) Object.keys(ui.camBtns).forEach(b => ui.camBtns[b].classList.toggle('active', b === k));
+                    notify(`View: ${k === 'front' ? 'Front' : k === 'oblique' ? 'Side' : 'Detail'}`);
+               }
+          }
      }, sigOpt);
 
      addEventListener('message', e => {
@@ -658,7 +667,7 @@ export function initFlower(cfg) {
           const asp = cv.width / Math.max(1, cv.height);
           const qSpec = perfMgr.getSpec();
           const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
-          const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qSpec.ptsScale) * 0.35);
+          const psVal = Math.max(2.35 * DPR, Math.min(cv.height, cv.width * 1.45) / 860 * 2.85) * (1.0 + (1.0 - qSpec.ptsScale) * 0.58);
           const hairVal = 1.0 + 0.45 * motionVal * windMul * Math.sin(t * 0.55);
 
           const theme = THEMES[themeIdx];
@@ -939,6 +948,8 @@ export function initFlower(cfg) {
           toggleInfo,
           toggleExport,
           buildDiagnosticsSnapshot,
+          camCtrl,
+          isReducedMotion: () => reducedMotion,
           resize,
           notify
      });

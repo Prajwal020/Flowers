@@ -176,7 +176,8 @@ void main(){
   vec3 col = mix(aCol0, aCol1, colReveal);
   float openingGlow = sin(raw * 3.14159) * 0.22 * uGlow;
   float pulseGlow = uPulse * 0.25 * (0.5 + 0.5 * sin(uCoord * 6.0 + s * 10.0)) * uGlow;
-  col = min(vec3(1.0), col * (1.0 + openingGlow + pulseGlow));
+  float depthCue = mix(1.0, clamp(0.86 + 0.16 * q.z, 0.74, 1.08), 1.0 - uInk);
+  col = min(vec3(1.0), col * depthCue * (1.0 + openingGlow + pulseGlow));
   col = mix(col, toInk(col), uInk);
 
   vC = vec4(col, uAlpha * (1.0 - 0.45 * tip));

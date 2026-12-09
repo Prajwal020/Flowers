@@ -32,7 +32,7 @@
      <canvas id="gl"></canvas>
      <script type="module">
           import * as E from './src/engine/flowerEngine.js';
-          const { TAU, rand, rnd, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface } = E;
+          const { TAU, rand, rnd, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface, addGossamerWeb } = E;
 
           const PALETTES = {
                stargazer: {
@@ -401,31 +401,7 @@
                addLily(wilt, { wilt: true, n: 9000, delay: wilt.delay });
                for (const f of F) addLily(f, { delay: f.delay });
 
-               const bins = new Map(), bh = 0.022;
-               surfSamples.forEach((s, i) => {
-                    const k = Math.floor(s.p2[1] / bh);
-                    if (!bins.has(k)) bins.set(k, []);
-                    bins.get(k).push(i);
-               });
-               let made = 0, guard = 0;
-               while (made < 6000 && guard++ < 200000) {
-                    const a = surfSamples[(rand() * surfSamples.length) | 0];
-                    const row = bins.get(Math.floor(a.p2[1] / bh) + ((rand() * 3) | 0) - 1);
-                    if (!row) continue;
-                    const b = surfSamples[row[(rand() * row.length) | 0]];
-                    const dx = Math.abs(a.p2[0] - b.p2[0]);
-                    if (dx < 0.25 || dx > 1.3) continue;
-                    const dz = -rnd(0.2, 0.5), g = rnd(0.3, 0.9);
-                    const col = [g, g * 0.95, g * 0.93];
-                    const col0 = [g * 0.3, g * 0.3, g * 0.3];
-                    const az0 = Math.min(a.p0[2], b.p0[2]) + dz;
-                    const az1 = Math.min(a.p1[2], b.p1[2]) + dz;
-                    const az2 = Math.min(a.p2[2], b.p2[2]) + dz;
-                    const sd = rand();
-                    CONN.put([a.p0[0], a.p0[1], az0], [a.p1[0], a.p1[1], az1], [a.p2[0], a.p2[1], az2], col0, col, [0, 0, 0], [sd, 0, a.delay, a.u]);
-                    CONN.put([b.p0[0], b.p0[1], az0], [b.p1[0], b.p1[1], az1], [b.p2[0], b.p2[1], az2], col0, col, [0, 0, 0], [sd, 0, b.delay, b.u]);
-                    made++;
-               }
+               addGossamerWeb(CONN, surfSamples, 5600, 0.22, 1.35);
 
                for (const ant of antherSamples) {
                     for (let i = 0; i < 55; i++) {
@@ -456,7 +432,7 @@
                buildScene,
                bloomDuration: 6.2,
                morphDur: 0.38,
-               yOff: 0.22
+               yOff: 0.12
           });
      </script>
 </body>

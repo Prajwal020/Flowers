@@ -152,15 +152,15 @@
                     const a = rnd(0, TAU), rad = 0.025;
                     const p = [cx + Math.cos(a) * rad, cy, cz + Math.sin(a) * rad];
                     const col = mix3(C.leafA, C.sepal, 0.5 + 0.4 * Math.sin(t * 10)).map(x => x * rnd(0.8, 1.15));
-                    PTS.put(p, p, p, col, col, [0, 0, 0], [rand(), 0, 0.0, t]);
+                    PTS.put(p, p, p, col, col, [0, 0, 0], [rand() * 0.22, 0, 0.0, t]);
                     if (i % 50 === 0) surfSamples.push({ p0: p, p1: p, p2: p, delay: 0.0, u: t });
                }
 
-               // Heart-shaped Morning Glory leaves
+               // Heart-shaped Morning Glory leaves tucked cleanly along the outer vine curves (avoiding bell throats)
                const leaves = [
-                    { o: [-0.25, -0.95, -0.15], a: [-0.7, 0.4, 0.5], L: 0.82 },
-                    { o: [0.35, -0.35, -0.10], a: [0.7, 0.5, 0.4], L: 0.78 },
-                    { o: [-0.30, 0.65, -0.20], a: [-0.6, 0.6, 0.4], L: 0.72 }
+                    { o: [-0.56, -0.92, -0.26], a: [-0.78, 0.28, -0.35], L: 0.80 },
+                    { o: [0.64, -0.58, -0.26], a: [0.80, 0.30, -0.28], L: 0.76 },
+                    { o: [-0.52, 1.05, -0.34], a: [-0.88, 0.35, -0.22], L: 0.65 }
                ];
                for (const lf of leaves) {
                     const frL = frame(lf.o, lf.a);

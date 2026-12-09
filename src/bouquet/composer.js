@@ -280,7 +280,34 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                const col = mix3([0.24, 0.34, 0.46], [0.76, 0.88, 1.0], rim * 0.7 + 0.25 * Math.max(0, Math.sin(th)));
                PTS.put(p, p, p, col, col, [0, 0, 0], [rand(), 0, 0.0, u]);
           }
+     } else if (arrangement === 'wreath' || arrangement === 'heart') {
+          const isHeart = arrangement === 'heart';
+          const nGarland = 3600;
+          for (let i = 0; i < nGarland; i++) {
+               const th = rnd(-Math.PI, Math.PI);
+               const aTube = rnd(0, TAU), rTube = 0.028 * Math.sqrt(rand());
+               let cx, cy;
+               if (isHeart) {
+                    cx = 0.76 * Math.pow(Math.sin(th), 3);
+                    cy = 0.56 * Math.cos(th) - 0.22 * Math.cos(2 * th) + 0.16;
+               } else {
+                    cx = Math.cos(th) * 0.78;
+                    cy = Math.sin(th) * 0.72 + 0.12;
+               }
+               const p = [cx + Math.cos(aTube) * rTube, cy + Math.sin(aTube) * rTube * 0.7, 0.04 + Math.sin(aTube) * rTube];
+               const cStem = mix3([0.16, 0.34, 0.12], [0.26, 0.48, 0.18], 0.5 + 0.5 * Math.sin(th * 3));
+               PTS.put(p, p, p, cStem.map(v => v * 0.75), cStem, [0, 0, 0], [rand() * 0.22, 0, 0.0, 0.5]);
+               if (i % 60 === 0) surfSamples.push({ p0: p, p1: p, p2: p, delay: 0.0, u: 0.5 });
+          }
      }
+
+     const heartSlots = [
+          { t: -1.75, sc: 0.76 },
+          { t: -0.95, sc: 0.84 },
+          { t: 0.0, sc: 0.90 },
+          { t: 0.95, sc: 0.84 },
+          { t: 1.75, sc: 0.76 }
+     ];
 
      picks.forEach((item, i) => {
           const frac = n === 1 ? 0.5 : i / (n - 1);
@@ -296,12 +323,13 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                pos = [Math.sin(ang) * 1.05, 0.65 - Math.abs(ang) * 0.55, Math.cos(ang) * 0.25];
                ax = norm([Math.sin(ang) * 0.55, 0.18, 0.82]);
           } else if (arrangement === 'heart') {
-               const th = (frac - 0.5) * 2.55;
-               const hx = 1.05 * Math.sin(th) * Math.sin(th) * Math.sin(th) + Math.sin(th) * 0.58;
-               const hy = 0.62 * Math.cos(th) - 0.22 * Math.cos(2 * th) + 0.22;
-               pos = [hx * 0.65, hy, 0.14 - Math.abs(frac - 0.5) * 0.18];
-               ax = norm([hx * 0.38, 0.24 + hy * 0.15, 0.86]);
-               sc = 0.82 - Math.abs(frac - 0.5) * 0.12;
+               const slot = n === 1 ? heartSlots[2] : (n <= 3 ? heartSlots[1 + i] : heartSlots[Math.min(4, i)]);
+               const th = slot ? slot.t : (frac - 0.5) * 3.4;
+               const hx = 0.76 * Math.pow(Math.sin(th), 3);
+               const hy = 0.56 * Math.cos(th) - 0.22 * Math.cos(2 * th) + 0.16;
+               pos = [hx, hy, 0.14 - Math.abs(th) * 0.04];
+               ax = norm([hx * 0.35, 0.24 + hy * 0.18, 0.88]);
+               sc = slot ? slot.sc : 0.80;
           } else if (arrangement === 'minimalist') {
                const offsets = [[0, 0.38, 0.18], [-0.52, -0.05, 0.08], [0.58, 0.15, 0.04], [-0.28, 0.68, 0.0], [0.34, -0.32, 0.12]];
                const p = offsets[i] || [0, 0.22, 0.12];
@@ -352,17 +380,29 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
      });
 
      for (let l = 0; l < 6; l++) {
-          const a = (l / 6) * TAU;
-          const orig = (arrangement === 'wreath' || arrangement === 'heart')
-               ? [Math.cos(a) * 0.7, Math.sin(a) * 0.7 + 0.1, -0.05]
-               : [Math.cos(a) * 0.22, -0.82, Math.sin(a) * 0.2 - 0.12];
-          const frL = frame(orig, norm([Math.cos(a) * 0.75, 0.55, Math.sin(a) * 0.5 + 0.3]));
-          const SL = petalSurface({ L: 0.76, W: 0.15, az: 0, r0: 0.02, phi0: 1.0, a1: 0.3, a2: 0.15, tw: 0.1, bend: 0, k: 0.25, ruf: 0.06, fr: 12, ph: l });
-          for (let i = 0; i < 2400; i++) {
+          let orig, dirVec;
+          if (arrangement === 'heart') {
+               const th = ((l / 6) - 0.5) * Math.PI * 1.65;
+               const gx = 0.76 * Math.pow(Math.sin(th), 3);
+               const gy = 0.56 * Math.cos(th) - 0.22 * Math.cos(2 * th) + 0.16;
+               orig = [gx * 1.06, gy, -0.14];
+               dirVec = norm([Math.sin(th) * 0.92, Math.cos(th) * 0.52 - 0.15, -0.24]);
+          } else if (arrangement === 'wreath') {
+               const a = (l / 6) * TAU + 0.26;
+               orig = [Math.cos(a) * 0.82, Math.sin(a) * 0.76 + 0.12, -0.14];
+               dirVec = norm([Math.cos(a) * 0.88, Math.sin(a) * 0.88, -0.22]);
+          } else {
+               const a = (l / 6) * TAU;
+               orig = [Math.cos(a) * 0.22, -0.82, Math.sin(a) * 0.2 - 0.12];
+               dirVec = norm([Math.cos(a) * 0.75, 0.55, Math.sin(a) * 0.5 + 0.3]);
+          }
+          const frL = frame(orig, dirVec);
+          const SL = petalSurface({ L: 0.68, W: 0.14, az: 0, r0: 0.02, phi0: 1.0, a1: 0.3, a2: 0.15, tw: 0.1, bend: 0, k: 0.25, ruf: 0.06, fr: 12, ph: l });
+          for (let i = 0; i < 2200; i++) {
                const u = rand(), v = rnd(-1, 1);
                const p2 = frL.pt(SL.pos(u, v));
                const col = mix3([0.10, 0.28, 0.08], [0.28, 0.52, 0.18], u * 0.7).map(x => x * rnd(0.8, 1.15));
-               PTS.put(p2, p2, p2, col, col, [0, 0, 0], [rand(), 0, 0.0, u]);
+               PTS.put(p2, p2, p2, col, col, [0, 0, 0], [rand() * 0.25, 0, 0.0, u]);
           }
      }
 

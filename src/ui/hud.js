@@ -237,6 +237,20 @@ export function buildHUD(cfg, palettes, prefs) {
      const motionBadge = mkEl('span', 'sub', 'System');
      motionRow.append(motionBadge);
 
+     const camRow = mkEl('div', 'setting-row');
+     camRow.append(mkEl('span', '', 'Camera View (1-3)'));
+     const camSeg = mkEl('div', 'seg-group');
+     const camBtns = {};
+     for (const [cKey, cLabel] of [['front', 'Front'], ['oblique', 'Side'], ['detail', 'Detail']]) {
+          const b = mkEl('button', 'seg-btn' + (cKey === 'front' ? ' active' : ''), cLabel);
+          b.type = 'button';
+          b.dataset.cam = cKey;
+          b.title = `Smoothly frame ${cLabel.toLowerCase()} angle (disabled under reduced motion)`;
+          camBtns[cKey] = b;
+          camSeg.appendChild(b);
+     }
+     camRow.append(camSeg);
+
      const backupRow = mkEl('div', 'setting-row');
      backupRow.append(mkEl('span', '', 'Local Data'));
      const backupSeg = mkEl('div', 'seg-group');
@@ -252,7 +266,7 @@ export function buildHUD(cfg, palettes, prefs) {
      backupRow.append(backupSeg);
 
      settingsPanel.append(
-          sHead, qualRow, fpsRow, batRow, presetRow, perfRow,
+          sHead, qualRow, fpsRow, batRow, presetRow, perfRow, camRow,
           windCtrl.row, atmoCtrl.row, glowCtrl.row, spdCtrl.row,
           ambCtrl.row, chmCtrl.row, motionRow, mkEl('div', 'panel-divider'), backupRow
      );
@@ -367,7 +381,7 @@ export function buildHUD(cfg, palettes, prefs) {
           hud, announcer, toast, dock, bloomRange, stageLabel, statusText, speciesMeta,
           pauseBtn, speedBtn, rebloomBtn, actionBtn, atmoBtn, themeBtn, soundBtn,
           favBtn, infoBtn, closeInfoBtn, infoPanel, iBody,
-          settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, fpsBtns, batSaverBtn, presetBtns, perfToggleBtn,
+          settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, fpsBtns, batSaverBtn, camBtns, presetBtns, perfToggleBtn,
           windRange: windCtrl.input, atmoRange: atmoCtrl.input, glowRange: glowCtrl.input, speedRange: spdCtrl.input,
           ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, perfStatsBody,
           perfExportJsonBtn, perfExportCsvBtn, snapBtn,

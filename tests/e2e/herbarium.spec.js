@@ -668,6 +668,26 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           expect(afterDestroy.liveProgs).toBe(0);
           expect(errors).toEqual([]);
      });
+
+     test('camera presets switch smoothly on pointer-interruptible flow and disable under reduced motion', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/MorningGlory.html');
+          await page.locator('#settingsBtn').click();
+          await page.locator('.seg-btn[data-cam="oblique"]').click();
+          await expect(page.locator('.toast')).toContainText('View: Side');
+          await page.locator('.seg-btn[data-cam="detail"]').click();
+          await expect(page.locator('.toast')).toContainText('View: Detail');
+          await page.locator('#closeSetBtn').click();
+
+          // Reduced motion context disables camera presets
+          const rmCtx = await page.context().browser().newContext({ viewport: { width: 800, height: 600 }, reducedMotion: 'reduce' });
+          const rmPage = await rmCtx.newPage();
+          await rmPage.goto('/MorningGlory.html');
+          await rmPage.keyboard.press('2');
+          await expect(rmPage.locator('.toast')).toContainText('disabled under reduced motion');
+          await rmCtx.close();
+          expect(errors).toEqual([]);
+     });
 });
 
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {

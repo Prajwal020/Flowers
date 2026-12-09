@@ -35,6 +35,8 @@ export function wireSettingsAndExportControls({
      toggleInfo,
      toggleExport,
      buildDiagnosticsSnapshot,
+     camCtrl,
+     isReducedMotion,
      resize,
      notify
 }) {
@@ -49,6 +51,21 @@ export function wireSettingsAndExportControls({
      Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
      Object.keys(ui.fpsBtns).forEach(k => ui.fpsBtns[k].addEventListener('click', () => setFpsCap(Number(k))));
      ui.batSaverBtn.addEventListener('click', toggleBatterySaver);
+     if (ui.camBtns && camCtrl) {
+          Object.keys(ui.camBtns).forEach(cKey => {
+               ui.camBtns[cKey].addEventListener('click', () => {
+                    if (isReducedMotion && isReducedMotion()) {
+                         notify('Camera presets disabled under reduced motion');
+                         return;
+                    }
+                    camCtrl.applyPreset(cKey);
+                    Object.keys(ui.camBtns).forEach(k => ui.camBtns[k].classList.toggle('active', k === cKey));
+                    const sched = getScheduler();
+                    if (sched) sched.requestDirtyFrame();
+                    notify(`View: ${ui.camBtns[cKey].textContent}`);
+               });
+          });
+     }
 
      Object.keys(ui.presetBtns).forEach(pKey => {
           ui.presetBtns[pKey].addEventListener('click', () => {

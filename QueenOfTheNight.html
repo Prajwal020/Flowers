@@ -38,8 +38,8 @@
                moonlight: {
                     name: 'Moonlight Cereus', swatch: 'radial-gradient(circle at 35% 35%, #ffffff, #a6b8c9)',
                     outerA: [0.84, 0.72, 0.56], outerB: [0.98, 0.96, 0.90],
-                    innerA: [0.92, 0.96, 0.94], innerB: [1.0, 1.0, 1.0],
-                    stamen: [1.0, 0.94, 0.68], bud: [0.46, 0.54, 0.28],
+                    innerA: [0.84, 0.90, 0.91], innerB: [0.97, 0.99, 1.0],
+                    stamen: [1.0, 0.84, 0.36], bud: [0.46, 0.54, 0.28],
                     stemA: [0.10, 0.28, 0.14], stemB: [0.24, 0.48, 0.22],
                     pollen: [1.0, 0.94, 0.62], spore: [0.86, 0.94, 1.0]
                },
@@ -155,7 +155,7 @@
                               let c1 = mix3(C.innerA, C.innerB, smooth(0.15, 0.85, u));
                               if (Math.sin(v * 20) > 0.72) c1 = mix3(c1, C.stamen, 0.22);
                               const c0 = mix3(C.bud, C.innerA, smooth(0.35, 0.95, u) * 0.7);
-                              const grain = rnd(0.85, 1.16) * (rand() < 0.05 ? 1.45 : 1.0);
+                              const grain = rnd(0.86, 1.12) * (rand() < 0.04 ? 1.18 : 1.0);
                               const sh = (0.44 + 0.74 * Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2])) * grain;
                               PTS.put(W0, W1, W2, c0.map(x => Math.min(1, x * sh * 0.68)), c1.map(x => Math.min(1, x * sh)), [0, 0, 0], [rand(), 0, dly + u * 0.05, u]);
                               if (j % 32 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: dly, u });

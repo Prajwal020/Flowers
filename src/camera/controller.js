@@ -114,6 +114,23 @@ export function createCameraController({
           if (onReset) onReset();
      };
 
+     const CAM_PRESETS = {
+          front: { yaw: initYaw, pitch: initPitch, zoom: initZoom },
+          oblique: { yaw: initYaw + 0.58, pitch: initPitch - 0.18, zoom: clamp(initZoom * 1.04, 0.65, 2.3) },
+          detail: { yaw: initYaw - 0.28, pitch: initPitch + 0.22, zoom: clamp(initZoom * 1.48, 0.65, 2.3) }
+     };
+
+     const applyPreset = (name, { reducedMotion = false } = {}) => {
+          if (reducedMotion) return false;
+          const p = CAM_PRESETS[name];
+          if (!p) return false;
+          orbit.tYaw = clamp(p.yaw, -1.6, 1.6);
+          orbit.tPitch = clamp(p.pitch, -1.0, 1.0);
+          tZoom = p.zoom;
+          if (onInteract) onInteract();
+          return true;
+     };
+
      cv.addEventListener('dblclick', () => {
           reset();
           if (onTap) onTap();
@@ -123,6 +140,7 @@ export function createCameraController({
      return {
           mouse,
           orbit,
+          applyPreset,
           isSettled: () =>
                Math.abs(orbit.tYaw - orbit.yaw) +
                Math.abs(orbit.tPitch - orbit.pitch) +
