@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-     QUALITY_PRESETS, recommendQuality, createPerformanceManager, generateBenchmarkReport, computeLinearRegression
+     QUALITY_PRESETS, recommendQuality, createPerformanceManager, generateBenchmarkReport, generateDeviceReport, computeLinearRegression
 } from '../../src/performance/manager.js';
 
 test('recommendQuality selects tier accurately across hardware profiles', () => {
@@ -112,4 +112,37 @@ test('computeLinearRegression computes exact slope and R2 for trend detection', 
      ]);
      assert.equal(rising.slope, 100);
      assert.equal(rising.r2, 1);
+});
+
+test('generateDeviceReport outputs required GPU, DPR, viewport, tier, percentile, and UA fields', () => {
+     const { payload, json } = generateDeviceReport({
+          species: 'lily',
+          renderer: 'Apple GPU',
+          gpuVendor: 'Apple Inc.',
+          rawDpr: 3,
+          dpr: 1.5,
+          viewport: { width: 390, height: 844, canvasWidth: 585, canvasHeight: 1266 },
+          qualityMode: 'auto',
+          activeTier: 'medium',
+          batterySaver: false,
+          fpsCap: 60,
+          medianMs: 16.6,
+          p95Ms: 21.4,
+          activeVerts: 120000,
+          drawCalls: 4,
+          schedulerState: 'Active',
+          userAgent: 'TestPhone/1.0'
+     });
+     assert.equal(payload.schema, 'nocturne-herbarium-device-report');
+     assert.equal(payload.gpuVendor, 'Apple Inc.');
+     assert.equal(payload.dpr, 3);
+     assert.equal(payload.viewport.width, 390);
+     assert.equal(payload.qualityTier.active, 'medium');
+     assert.equal(payload.medianFrameMs, 16.6);
+     assert.equal(payload.p95FrameMs, 21.4);
+     assert.equal(payload.submittedVerts, 120000);
+     assert.equal(payload.drawCalls, 4);
+     assert.equal(payload.schedulerState, 'Active');
+     assert.equal(payload.userAgent, 'TestPhone/1.0');
+     assert.equal(JSON.parse(json).renderer, 'Apple GPU');
 });

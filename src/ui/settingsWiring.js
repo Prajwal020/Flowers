@@ -7,7 +7,7 @@ import { clamp } from '../math/prng.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs } from '../storage/prefs.js';
 import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
 import { exportCorruptedRawBundle, hasCorruptStorage } from '../storage/recovery.js';
-import { generateBenchmarkReport } from '../performance/manager.js';
+import { generateBenchmarkReport, generateDeviceReport } from '../performance/manager.js';
 import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
 import { buildBinaryPlyPointCloud } from '../export/plyExporter.js';
 
@@ -116,6 +116,38 @@ export function wireSettingsAndExportControls({
      };
      ui.perfExportJsonBtn.addEventListener('click', () => downloadDiagnostics('json'));
      ui.perfExportCsvBtn.addEventListener('click', () => downloadDiagnostics('csv'));
+
+     if (ui.perfCopyDeviceBtn) {
+          let copyResetTimer = null;
+          const fallbackCopy = text => {
+               const ta = document.createElement('textarea');
+               ta.value = text;
+               ta.setAttribute('readonly', '');
+               ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+               document.body.appendChild(ta);
+               ta.select();
+               let ok = false;
+               try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+               document.body.removeChild(ta);
+               return ok;
+          };
+          ui.perfCopyDeviceBtn.addEventListener('click', () => {
+               const { json } = generateDeviceReport(buildDiagnosticsSnapshot());
+               const onDone = ok => {
+                    ui.perfCopyDeviceBtn.textContent = ok ? 'Copied!' : 'Copy failed';
+                    resources.clearTrackedTimeout(copyResetTimer);
+                    copyResetTimer = resources.scheduleTimeout(() => {
+                         ui.perfCopyDeviceBtn.textContent = 'Copy device report';
+                    }, 1800);
+                    notify(ok ? 'Copied device report JSON' : 'Clipboard blocked — export JSON instead');
+               };
+               if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(json).then(() => onDone(true)).catch(() => onDone(fallbackCopy(json)));
+               } else {
+                    onDone(fallbackCopy(json));
+               }
+          });
+     }
 
      const bindSlider = (input, key, min, max, onChange) => {
           input.addEventListener('input', () => {

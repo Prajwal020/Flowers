@@ -38,3 +38,15 @@ When testing directly on physical iOS and Android devices via `https://prajwal02
 - [ ] **Bouquet Studio on 375px Portrait:** Open `Bouquet.html`, collapse/expand composer, tap stems (`min-height: 24px` swatch targets), scroll inside composer sheet without dragging the background canvas, open gift envelope, and test `Sound On` unmute on tap (iOS Web Audio user-gesture unlock).
 - [ ] **Landscape Phone (`~844 × 390`):** Flip device sideways — verify `.dock` stays horizontally scrollable inside safe area and `.settings-panel` fits `max-height: calc(100dvh - 104px)` cleanly.
 - [ ] **Thermal & Battery Check:** Enable `Battery Saver` (`Settings → Battery Saver: On`) and confirm `30 FPS` cap + `1× DPR` keep frame pacing steady on entry-level mobile GPUs.
+
+---
+
+## 4. Real-Device Diagnostics Workflow (`Copy device report`)
+
+Because headless SwiftShader benchmarks do not measure physical mobile GPUs or thermal behavior, Nocturne Herbarium includes a one-tap hardware telemetry reporter for manual phone evaluation:
+
+1. Open any specimen on a real phone (`https://prajwal020.github.io/Flowers/LilyBloom.html`).
+2. Tap **Settings (`⚙`) -> Perf (`On`)** (or press `P` on a keyboard) to open the Diagnostics Overlay.
+3. Let the bloom settle for ~3–5 seconds so the 60-frame percentile window populates cleanly.
+4. Tap **`Copy device report`** inside the Diagnostics Overlay header.
+5. Paste the copied JSON back for real-hardware analysis (`renderer`, `gpuVendor`, `dpr`, `renderDpr`, `viewport`, `qualityTier`, `medianFrameMs`, `p95FrameMs`, `submittedVerts`, `drawCalls`, `schedulerState`, `userAgent`).

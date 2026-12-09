@@ -71,7 +71,7 @@ export function initFlower(cfg) {
      let scheduler = null, canvasObserver = null, activeRec = null;
 
      const renderer = createWebGLRenderer({ gl, cv, cfg, resources, palCount: palKeys.length });
-     const { gpuRenderer, gpuTimerStatus } = renderer.getRendererInfo();
+     const { gpuRenderer, gpuVendor, gpuTimerStatus } = renderer.getRendererInfo();
 
      let W = 1, H = 1, DPR = 1;
      let customViewport = null;
@@ -477,6 +477,10 @@ export function initFlower(cfg) {
                ...m,
                species: cfg.slug || 'scene',
                renderer: gpuRenderer,
+               gpuVendor,
+               viewport: { width: W, height: H, canvasWidth: cv.width, canvasHeight: cv.height },
+               rawDpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
+               userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
                qualityMode: prefs.quality,
                activeTier: perfMgr.getActiveTier(),
                fpsCap: prefs.fpsCap ?? 60,

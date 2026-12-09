@@ -624,6 +624,30 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           ]);
           expect(dl.suggestedFilename()).toContain('nocturne-diag-lily');
 
+          // Capture Copy device report JSON payload via clipboard stub
+          await page.evaluate(() => {
+               window.__COPIED_DEV_REPORT = '';
+               Object.defineProperty(navigator, 'clipboard', {
+                    configurable: true,
+                    value: { writeText: txt => { window.__COPIED_DEV_REPORT = txt; return Promise.resolve(); } }
+               });
+          });
+          await page.locator('#perfCopyDeviceBtn').click();
+          await expect(page.locator('#perfCopyDeviceBtn')).toHaveText('Copied!');
+          const devJson = await page.evaluate(() => JSON.parse(window.__COPIED_DEV_REPORT || '{}'));
+          expect(devJson.schema).toBe('nocturne-herbarium-device-report');
+          expect(typeof devJson.renderer).toBe('string');
+          expect(typeof devJson.gpuVendor).toBe('string');
+          expect(devJson.dpr).toBe(2);
+          expect(devJson.viewport.width).toBe(800);
+          expect(devJson.qualityTier.batterySaver).toBe(true);
+          expect(typeof devJson.medianFrameMs).toBe('number');
+          expect(typeof devJson.p95FrameMs).toBe('number');
+          expect(devJson.submittedVerts).toBeGreaterThan(0);
+          expect(devJson.drawCalls).toBeGreaterThan(0);
+          expect(typeof devJson.schedulerState).toBe('string');
+          expect(typeof devJson.userAgent).toBe('string');
+
           // Reload confirms persisted fpsCap=30 and batterySaver=On
           await page.reload();
           await page.locator('#settingsBtn').click();

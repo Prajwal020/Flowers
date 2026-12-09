@@ -374,7 +374,8 @@ export function buildHUD(cfg, palettes, prefs) {
      const perfBtns = mkEl('div', 'seg-group');
      const perfExportJsonBtn = makeBtn('perfExportJsonBtn', 'JSON', 'Download diagnostics telemetry as JSON', 'seg-btn');
      const perfExportCsvBtn = makeBtn('perfExportCsvBtn', 'CSV', 'Download diagnostics telemetry as CSV', 'seg-btn');
-     perfBtns.append(perfExportJsonBtn, perfExportCsvBtn);
+     const perfCopyDeviceBtn = makeBtn('perfCopyDeviceBtn', 'Copy device report', 'Copy JSON device & GPU telemetry report to clipboard', 'seg-btn');
+     perfBtns.append(perfExportJsonBtn, perfExportCsvBtn, perfCopyDeviceBtn);
      perfHead.append(perfBtns);
      const perfStatsBody = mkEl('pre', 'perf-body', 'Sampling active frames...');
      perfStatsBody.id = 'perfStatsBody';
@@ -391,7 +392,7 @@ export function buildHUD(cfg, palettes, prefs) {
           settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, fpsBtns, batSaverBtn, camBtns, presetBtns, perfToggleBtn,
           windRange: windCtrl.input, atmoRange: atmoCtrl.input, glowRange: glowCtrl.input, speedRange: spdCtrl.input,
           ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, perfStatsBody,
-          perfExportJsonBtn, perfExportCsvBtn, snapBtn,
+          perfExportJsonBtn, perfExportCsvBtn, perfCopyDeviceBtn, snapBtn,
           exportBtn, exportPanel, closeExportBtn, eResSelect, eModeBtns, eCardInput,
           exportPngBtn, recordWebmBtn, exportPlyBtn, exportStatus,
           backupExportBtn, backupImportBtn, recoverRawBtn, backupFileInput, resetPrefsBtn, clearDataBtn

@@ -28,6 +28,9 @@ export function createWebGLRenderer({ gl, cv, cfg, resources, palCount }) {
      const gpuRenderer = dbgExt
           ? (gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER) || 'WebGL 1.0')
           : (gl.getParameter(gl.RENDERER) || 'WebGL 1.0');
+     const gpuVendor = dbgExt
+          ? (gl.getParameter(dbgExt.UNMASKED_VENDOR_WEBGL) || gl.getParameter(gl.VENDOR) || 'Unknown')
+          : (gl.getParameter(gl.VENDOR) || 'Unknown');
      const timerExt = gl.getExtension('EXT_disjoint_timer_query');
      const gpuTimerStatus = timerExt
           ? 'Disabled (EXT_disjoint_timer_query present, not queried to avoid pipeline stalls)'
@@ -355,7 +358,7 @@ export function createWebGLRenderer({ gl, cv, cfg, resources, palCount }) {
           getDynamicState: () => dynamicState,
           getLastFrameStats: () => lastFrameStats,
           getCacheStats: () => sceneCache.stats(),
-          getRendererInfo: () => ({ gpuRenderer, gpuTimerStatus }),
+          getRendererInfo: () => ({ gpuRenderer, gpuVendor, gpuTimerStatus }),
           getMaxRenderSize() {
                if (!gl) return 2048;
                const tx = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;

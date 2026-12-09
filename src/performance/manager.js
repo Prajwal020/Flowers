@@ -298,3 +298,40 @@ export function generateBenchmarkReport(snapshot) {
           csv: `${cols.join(',')}\n${vals.join(',')}\n`
      };
 }
+
+/**
+ * Formats a compact, shareable real-device performance telemetry JSON payload
+ * containing renderer, vendor, DPR, viewport, quality tier, frame percentiles, draw counts, scheduler state, and UA.
+ */
+export function generateDeviceReport(snapshot) {
+     const payload = {
+          schema: 'nocturne-herbarium-device-report',
+          v: 1,
+          capturedAt: new Date().toISOString(),
+          species: snapshot.species || 'unknown',
+          renderer: snapshot.renderer || 'WebGL',
+          gpuVendor: snapshot.gpuVendor || 'Unknown',
+          dpr: Number((snapshot.rawDpr ?? snapshot.dpr ?? 1).toFixed(3)),
+          renderDpr: Number((snapshot.dpr ?? 1).toFixed(3)),
+          viewport: snapshot.viewport || {
+               width: snapshot.canvasW || 0,
+               height: snapshot.canvasH || 0
+          },
+          qualityTier: {
+               configured: snapshot.qualityMode || 'auto',
+               active: snapshot.activeTier || 'medium',
+               batterySaver: Boolean(snapshot.batterySaver),
+               fpsCap: snapshot.fpsCap === 0 ? 'native' : (snapshot.fpsCap ?? 60)
+          },
+          medianFrameMs: Number((snapshot.medianMs || 0).toFixed(2)),
+          p95FrameMs: Number((snapshot.p95Ms || 0).toFixed(2)),
+          submittedVerts: snapshot.activeVerts || 0,
+          drawCalls: snapshot.drawCalls || 0,
+          schedulerState: snapshot.schedulerState || 'unknown',
+          userAgent: snapshot.userAgent || ''
+     };
+     return {
+          payload,
+          json: JSON.stringify(payload, null, 2)
+     };
+}
