@@ -465,6 +465,41 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           expect(lowVerts / ultraVerts).toBeLessThanOrEqual(0.35);
           await expect(page.locator('#stageLabel')).toHaveText('100%');
      });
+
+     test('demand-driven scheduler emits zero draws when static and wakes immediately on interaction', async ({ page }) => {
+          await page.addInitScript(() => {
+               window.__DRAW_TOTAL = 0;
+               const orig = HTMLCanvasElement.prototype.getContext;
+               HTMLCanvasElement.prototype.getContext = function (type) {
+                    const gl = orig.apply(this, arguments);
+                    if (!gl || (type !== 'webgl' && type !== 'experimental-webgl') || gl.__idleHooked) return gl;
+                    gl.__idleHooked = true;
+                    const da = gl.drawArrays;
+                    gl.drawArrays = function () { window.__DRAW_TOTAL++; return da.apply(this, arguments); };
+                    return gl;
+               };
+          });
+          await page.goto('/LilyBloom.html');
+          await page.keyboard.press(' '); // pause bloom
+          await page.locator('#settingsBtn').click();
+          await page.locator('#windRange').evaluate(el => {
+               el.value = '0';
+               el.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          await page.locator('#closeSetBtn').click();
+          // Allow initial dirty frame + camera damping settle
+          await page.waitForTimeout(350);
+          const beforeIdle = await page.evaluate(() => window.__DRAW_TOTAL);
+          await page.waitForTimeout(1100);
+          const afterIdle = await page.evaluate(() => window.__DRAW_TOTAL);
+          expect(afterIdle - beforeIdle).toBeLessThanOrEqual(4); // at most 1 trailing settle frame, zero continuous loop
+
+          // Theme switch wakes on-demand draw immediately
+          await page.keyboard.press('t');
+          await page.waitForTimeout(120);
+          const afterWake = await page.evaluate(() => window.__DRAW_TOTAL);
+          expect(afterWake).toBeGreaterThan(afterIdle);
+     });
 });
 
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {

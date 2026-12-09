@@ -14,6 +14,7 @@ import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manage
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
 import { createBloomController } from './bloomController.js';
+import { createRenderScheduler } from './scheduler.js';
 import { createCameraController, rotationMatrix } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
 
@@ -72,6 +73,8 @@ export function initFlower(cfg) {
 
      let progPts = null, progLine = null;
      let B = null, atmoBufs = null, dynamicState = null;
+     let themeIdx = 0, atmoIdx = 0, contextLost = false, canvasOffscreen = false;
+     let scheduler = null, canvasObserver = null, activeRec = null;
      const vsSource = cfg.vsSource || BASE_VS;
 
      let W = 1, H = 1, DPR = 1;
@@ -134,6 +137,7 @@ export function initFlower(cfg) {
                extra: built.EXTRA ? uploadBuf(built.EXTRA, gl.DYNAMIC_DRAW) : null
           };
           dynamicState = built.state || null;
+          if (scheduler) scheduler.requestDirtyFrame();
      }
 
      function initGPU() {
@@ -165,7 +169,6 @@ export function initFlower(cfg) {
           bindAttr('aSF', 4, 72);
      }
 
-     let themeIdx = 0, atmoIdx = 0, contextLost = false, rafId = 0;
      const initParams = new URLSearchParams(location.search);
      const initAtmo = initParams.get('atmo');
      if (initAtmo === 'fireflies') atmoIdx = 1;
@@ -190,6 +193,7 @@ export function initFlower(cfg) {
           ui.dock.classList.add('active');
           clearTimeout(idleTimer);
           idleTimer = setTimeout(() => ui.dock.classList.remove('active'), 3800);
+          if (scheduler) scheduler.requestDirtyFrame();
      }
      wakeDock();
 
@@ -238,6 +242,7 @@ export function initFlower(cfg) {
           ui.atmoBtn.textContent = ATMOS[atmoIdx];
           ui.atmoBtn.classList.toggle('on', atmoIdx !== 0);
           sound.setRain(atmoIdx === 2 ? (prefs.atmoDensity ?? 1.0) : 0);
+          if (scheduler) scheduler.requestDirtyFrame();
           if (!silent) notify(`Atmosphere: ${ATMOS[atmoIdx]}`);
      }
 
@@ -252,6 +257,7 @@ export function initFlower(cfg) {
           ui.themeBtn.textContent = th.name;
           document.body.classList.toggle('ink-mode', th.ink > 0.5);
           ui.themeBtn.classList.toggle('on', themeIdx !== 0);
+          if (scheduler) scheduler.requestDirtyFrame();
           if (!silent) notify(`Theme: ${th.name}`);
      }
 
@@ -267,6 +273,7 @@ export function initFlower(cfg) {
                ui.qualBtns[k].classList.toggle('active', k === qKey);
                ui.qualBtns[k].setAttribute('aria-pressed', k === qKey ? 'true' : 'false');
           });
+          if (scheduler) scheduler.requestDirtyFrame();
           const spec = perfMgr.getSpec();
           notify(`Quality: ${qKey === 'auto' ? 'Auto (' + spec.label + ')' : spec.label}`);
      }
@@ -382,6 +389,7 @@ export function initFlower(cfg) {
                ui.glowRange.value = String(Math.round(p.glowIntensity * 100));
                Object.keys(ui.presetBtns).forEach(k => ui.presetBtns[k].classList.toggle('active', k === pKey));
                savePrefs(prefs);
+               if (scheduler) scheduler.requestDirtyFrame();
                notify(`Preset: ${p.label}`);
           });
      });
@@ -390,19 +398,23 @@ export function initFlower(cfg) {
      ui.windRange.addEventListener('input', () => {
           prefs.windStrength = clamp(Number(ui.windRange.value) / 100, 0, 2);
           savePrefs(prefs);
+          if (scheduler) scheduler.requestDirtyFrame();
      });
      ui.atmoRange.addEventListener('input', () => {
           prefs.atmoDensity = clamp(Number(ui.atmoRange.value) / 100, 0.2, 1);
           if (atmoIdx === 2) sound.setRain(prefs.atmoDensity);
           savePrefs(prefs);
+          if (scheduler) scheduler.requestDirtyFrame();
      });
      ui.glowRange.addEventListener('input', () => {
           prefs.glowIntensity = clamp(Number(ui.glowRange.value) / 100, 0.5, 1.8);
           savePrefs(prefs);
+          if (scheduler) scheduler.requestDirtyFrame();
      });
      ui.speedRange.addEventListener('input', () => {
           prefs.bloomSpeed = clamp(Number(ui.speedRange.value) / 100, 0.5, 2.0);
           savePrefs(prefs);
+          if (scheduler) scheduler.requestDirtyFrame();
      });
      ui.ambVolRange.addEventListener('input', () => {
           prefs.ambientVol = Number(ui.ambVolRange.value) / 100;
@@ -439,7 +451,6 @@ export function initFlower(cfg) {
      });
 
      let exportMode = 'theme';
-     let activeRec = null;
      const mimeSupported = getSupportedVideoMime();
      if (!mimeSupported) {
           ui.recordWebmBtn.disabled = true;
@@ -569,7 +580,7 @@ export function initFlower(cfg) {
      cv.addEventListener('webglcontextlost', e => {
           e.preventDefault();
           contextLost = true;
-          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          if (scheduler) scheduler.suspend();
           notify('Graphics context paused—restoring...');
      }, sigOpt);
 
@@ -577,21 +588,33 @@ export function initFlower(cfg) {
           contextLost = false;
           initGPU();
           resize();
-          last = performance.now();
-          rafId = requestAnimationFrame(frameLoop);
+          if (scheduler) scheduler.resume();
           notify('Graphics context restored');
      }, sigOpt);
 
      document.addEventListener('visibilitychange', () => {
           if (document.hidden) {
-               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               if (scheduler) scheduler.suspend();
                sound.suspend();
-          } else if (!contextLost && !rafId) {
-               last = performance.now();
+          } else if (!contextLost && !canvasOffscreen) {
                sound.resume();
-               rafId = requestAnimationFrame(frameLoop);
+               if (scheduler) scheduler.resume();
           }
      }, sigOpt);
+
+     if (typeof IntersectionObserver === 'function') {
+          canvasObserver = new IntersectionObserver(entries => {
+               const ent = entries[0];
+               if (!ent) return;
+               canvasOffscreen = !ent.isIntersecting;
+               if (canvasOffscreen) {
+                    if (scheduler) scheduler.suspend();
+               } else if (!document.hidden && !contextLost) {
+                    if (scheduler) scheduler.resume();
+               }
+          }, { threshold: 0.01 });
+          canvasObserver.observe(cv);
+     }
 
      if (reduceQuery.addEventListener) {
           reduceQuery.addEventListener('change', e => {
@@ -602,11 +625,13 @@ export function initFlower(cfg) {
                     ui.speedBtn.textContent = '1×';
                     ui.speedBtn.classList.remove('on');
                }
+               if (scheduler) scheduler.requestDirtyFrame();
           }, sigOpt);
      }
 
      function destroy() {
-          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          if (scheduler) scheduler.dispose();
+          if (canvasObserver) { canvasObserver.disconnect(); canvasObserver = null; }
           sound.dispose();
           if (gl && !contextLost) {
                deleteSceneBuffers();
@@ -765,10 +790,8 @@ export function initFlower(cfg) {
           return { drawCalls, submittedVerts };
      }
 
-     function frameLoop(now) {
-          if (contextLost || document.hidden) return;
-          const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-          last = now;
+     function runFrame(dt, now) {
+          if (contextLost || document.hidden || canvasOffscreen) return;
 
           const { t, bloom } = bloomCtrl.step(dt * (prefs.bloomSpeed ?? 1.0));
           const st = bloomCtrl.getState();
@@ -785,7 +808,7 @@ export function initFlower(cfg) {
                          : bloom < 0.98 ? `${currentPalette.name} · Blooming`
                               : `${currentPalette.name} · Full Bloom`);
 
-          if (cfg.onFrame && !st.paused) {
+          if (cfg.onFrame) {
                const motionVal = reducedMotion ? 0.08 : 1.0;
                const windMul = prefs.windStrength ?? 1.0;
                const track = cfg.trackMouse || 0;
@@ -805,10 +828,31 @@ export function initFlower(cfg) {
                ui.perfOverlay.textContent =
                     `FPS: ${m.currentFps.toFixed(1)} (avg ${m.avgFps.toFixed(1)}) · ${m.frameMs.toFixed(1)} ms\n` +
                     `Quality: ${prefs.quality === 'auto' ? 'Auto (' + m.spec.label + ')' : m.spec.label} · ${m.canvasW}×${m.canvasH} @${m.dpr.toFixed(2)}x\n` +
-                    `Submitted: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${frameRender.drawCalls}`;
+                    `Submitted: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${frameRender.drawCalls} · ${scheduler.getStateLabel()}`;
           }
-          rafId = requestAnimationFrame(frameLoop);
      }
+
+     scheduler = createRenderScheduler({
+          onFrame: runFrame,
+          getFpsCap: () => perfMgr.getSpec().targetFps,
+          getActivityState: () => {
+               const st = bloomCtrl.getState();
+               return {
+                    hidden: document.hidden || contextLost,
+                    offscreen: canvasOffscreen,
+                    paused: st.paused,
+                    bloom: st.bloom,
+                    speedIdx: st.speedIdx,
+                    pulse: st.pulse,
+                    cameraSettled: camCtrl.isSettled(),
+                    windStrength: prefs.windStrength ?? 1.0,
+                    atmoIdx,
+                    reducedMotion,
+                    recording: Boolean(activeRec),
+                    customActive: Boolean(cfg.hasActiveMotion && cfg.hasActiveMotion(dynamicState))
+               };
+          }
+     });
 
      function setCustomViewportSize(width, height) {
           customViewport = { width, height };
@@ -838,7 +882,9 @@ export function initFlower(cfg) {
      const engineApi = {
           destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme,
           rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
-          getCanvas: () => cv
+          getCanvas: () => cv,
+          getSchedulerState: () => (scheduler ? scheduler.getStateLabel() : 'none'),
+          requestDirtyFrame: () => { if (scheduler) scheduler.requestDirtyFrame(); }
      };
 
      ui.exportPngBtn.addEventListener('click', async () => {
@@ -883,19 +929,22 @@ export function initFlower(cfg) {
                },
                onComplete: info => {
                     activeRec = null;
+                    if (scheduler) scheduler.requestDirtyFrame();
                     ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
                     ui.exportStatus.textContent = `Saved WebM (${info.w}×${info.h}).`;
                     notify(`Exported ${info.w}×${info.h} WebM`);
                },
                onError: err => {
                     activeRec = null;
+                    if (scheduler) scheduler.requestDirtyFrame();
                     ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
                     ui.exportStatus.textContent = err.message || 'WebM recording unavailable.';
                     notify('WebM recording unavailable');
                }
           });
+          if (scheduler) scheduler.requestDirtyFrame();
      });
 
-     rafId = requestAnimationFrame(frameLoop);
+     scheduler.start();
      return engineApi;
 }

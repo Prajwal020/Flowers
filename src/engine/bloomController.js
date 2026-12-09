@@ -51,39 +51,37 @@ export function createBloomController({ bloomDuration = 6.4, reducedMotion = fal
                }
                return { speedIdx, label: SPEEDS[speedIdx] };
           },
-          step(dt) {
-               if (!paused) {
-                    t += dt;
-                    if (!scrubbing) {
-                         const rate = speedIdx === 1 ? 0.5 : 1.0;
-                         if (speedIdx === 2 && !reducedMotion) {
-                              if (loopHold > 0) {
-                                   loopHold -= dt;
-                              } else if (loopDir === 1) {
-                                   bloom = Math.min(1.0, bloom + dt / bloomDuration);
-                                   if (bloom >= nextChime) {
-                                        if (onChime) onChime(Math.floor(nextChime * 7), 0.08);
-                                        nextChime += 0.24;
-                                   }
-                                   if (bloom >= 1.0) {
-                                        loopDir = -1;
-                                        loopHold = 3.2;
-                                   }
-                              } else {
-                                   bloom = Math.max(0.0, bloom - (dt * 0.72) / bloomDuration);
-                                   if (bloom <= 0.0) {
-                                        loopDir = 1;
-                                        loopHold = 0.8;
-                                        nextChime = 0.15;
-                                        if (onLoopReset) onLoopReset();
-                                   }
-                              }
-                         } else if (bloom < 1.0) {
-                              bloom = Math.min(1.0, bloom + (dt * rate) / bloomDuration);
+          step(dt, { advanceTime = true } = {}) {
+               if (advanceTime) t += dt;
+               if (!paused && !scrubbing) {
+                    const rate = speedIdx === 1 ? 0.5 : 1.0;
+                    if (speedIdx === 2 && !reducedMotion) {
+                         if (loopHold > 0) {
+                              loopHold -= dt;
+                         } else if (loopDir === 1) {
+                              bloom = Math.min(1.0, bloom + dt / bloomDuration);
                               if (bloom >= nextChime) {
                                    if (onChime) onChime(Math.floor(nextChime * 7), 0.08);
                                    nextChime += 0.24;
                               }
+                              if (bloom >= 1.0) {
+                                   loopDir = -1;
+                                   loopHold = 3.2;
+                              }
+                         } else {
+                              bloom = Math.max(0.0, bloom - (dt * 0.72) / bloomDuration);
+                              if (bloom <= 0.0) {
+                                   loopDir = 1;
+                                   loopHold = 0.8;
+                                   nextChime = 0.15;
+                                   if (onLoopReset) onLoopReset();
+                              }
+                         }
+                    } else if (bloom < 1.0) {
+                         bloom = Math.min(1.0, bloom + (dt * rate) / bloomDuration);
+                         if (bloom >= nextChime) {
+                              if (onChime) onChime(Math.floor(nextChime * 7), 0.08);
+                              nextChime += 0.24;
                          }
                     }
                }

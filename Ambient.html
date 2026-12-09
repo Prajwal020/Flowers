@@ -222,6 +222,7 @@
                yOff: 0.14,
                initZoom: 0.96,
                fovScale: 0.95,
+               hasActiveMotion: () => displayMode === 'collection' || (autoRotate && !reduceMotionSys),
                buildScene: buildActiveAmbientScene,
                statusFor: (b) => `${currentAmbientTheme().label} · ${currentSpecimenLabel()} · ${Math.round(b * 100)}%`,
                onFrame: ({ dt }) => {

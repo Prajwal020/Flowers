@@ -268,9 +268,9 @@
                               if (!s.blown && released < 24) {
                                    s.blown = true;
                                    s.vel = [
-                                        s.dir[0] * 0.55 + rnd(0.25, 0.65),
-                                        0.52 + rnd(0.05, 0.35),
-                                        rnd(-0.22, 0.22)
+                                        s.dir[0] * 0.55 + blowRng.rnd(0.25, 0.65),
+                                        0.52 + blowRng.rnd(0.05, 0.35),
+                                        blowRng.rnd(-0.22, 0.22)
                                    ];
                                    released++;
                               }
@@ -288,6 +288,7 @@
                bloomDuration: 7.4,
                morphDur: 0.40,
                yOff: 0.14,
+               hasActiveMotion: (st) => Boolean(st && st.seeds && st.seeds.some(s => s.blown && s.age < 12.0)),
                extraAlpha: (b) => smooth(0.42, 0.62, b) * 0.88,
                statusFor: (b, pal, st) => {
                     const left = st ? st.seeds.filter(s => !s.blown).length : 165;

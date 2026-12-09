@@ -110,9 +110,16 @@ export function createCameraController({
      return {
           mouse,
           orbit,
-          nudgeYaw: delta => { orbit.tYaw = clamp(orbit.tYaw + delta, -1.6, 1.6); },
-          nudgePitch: delta => { orbit.tPitch = clamp(orbit.tPitch + delta, -1.0, 1.0); },
-          nudgeZoom: factor => { tZoom = clamp(tZoom * factor, 0.65, 2.3); },
+          isSettled: () =>
+               Math.abs(orbit.tYaw - orbit.yaw) +
+               Math.abs(orbit.tPitch - orbit.pitch) +
+               Math.abs(tZoom - zoom) +
+               Math.abs(mouse.tx - mouse.x) +
+               Math.abs(mouse.ty - mouse.y) +
+               Math.hypot(mouse.vx, mouse.vy) < 0.0015,
+          nudgeYaw: delta => { orbit.tYaw = clamp(orbit.tYaw + delta, -1.6, 1.6); if (onInteract) onInteract(); },
+          nudgePitch: delta => { orbit.tPitch = clamp(orbit.tPitch + delta, -1.0, 1.0); if (onInteract) onInteract(); },
+          nudgeZoom: factor => { tZoom = clamp(tZoom * factor, 0.65, 2.3); if (onInteract) onInteract(); },
           reset,
           step(dt) {
                mouse.x += (mouse.tx - mouse.x) * 0.05;
