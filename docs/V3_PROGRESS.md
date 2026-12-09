@@ -94,3 +94,12 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
 
 - **Full Verification Gate:** Executed `npm run check` (`198 passed, 0 failed`), `npm run test:unit` (`41 passed, 0 failed`), full `npm run test:e2e` (`54 passed, 0 failed` across `axe-a11y.spec.js` and `herbarium.spec.js` on Chrome 158 SwiftShader), and [`scripts/benchmark.mjs`](../scripts/benchmark.mjs) outputting [`docs/v3-final-benchmark.json`](v3-final-benchmark.json).
 - **Release Docs:** Published final before/after report in [`docs/V3_REPORT.md`](V3_REPORT.md), updated [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), repaired duplicate `storage/` entries in [`README.md`](../README.md), and published `3.0.0` release notes in [`CHANGELOG.md`](../CHANGELOG.md).
+
+---
+
+## v3.0 Release Hardening Follow-up
+
+### Task 1 — Release Hygiene (`docs/RELEASE_CHECKLIST.md`)
+- Verified `v2.0-baseline` points to `896132a` and pushed `v2.0-baseline` tag cleanly to `origin` (`git push origin v2.0-baseline`).
+- Kept `package.json` at `2.0.0` until Tasks 2–6 pass.
+- Created [`docs/RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) documenting exact repository About description, website URL, 11 topics, `gh repo edit` commands, and explicit owner verification notes.
