@@ -1,0 +1,546 @@
+/**
+ * @fileoverview Core WebGL rendering orchestrator and unified public botanical engine API.
+ */
+
+import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder } from '../math/prng.js';
+import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
+import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
+import { loadPrefs, savePrefs } from '../storage/prefs.js';
+import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
+import { createSoundEngine } from '../audio/engine.js';
+import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
+import { createBloomController } from './bloomController.js';
+import { createCameraController, rotationMatrix } from '../camera/controller.js';
+import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
+
+export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
+
+const THEMES = [
+     { name: 'Night', bg: [0, 0, 0], ink: 0.0 },
+     { name: 'Twilight', bg: [0.024, 0.032, 0.095], ink: 0.0 },
+     { name: 'Sumi-e', bg: [0.955, 0.935, 0.890], ink: 1.0 }
+];
+const ATMOS = ['Still', 'Fireflies', 'Rain'];
+
+/**
+ * Initializes the interactive 3D WebGL scene, HUD, audio, performance scaler, and lifecycle handlers.
+ */
+export function initFlower(cfg) {
+     const cv = document.getElementById('gl');
+     cv.tabIndex = 0;
+     cv.setAttribute('role', 'img');
+     cv.setAttribute('aria-label', `${cfg.title} interactive 3D WebGL bloom canvas`);
+
+     let gl = null;
+     try {
+          gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true })
+               || cv.getContext('experimental-webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+     } catch (_) { gl = null; }
+
+     if (!gl) {
+          renderWebGLFallback(cfg.title);
+          return null;
+     }
+
+     const prefs = loadPrefs();
+     const ui = buildHUD(cfg, cfg.palettes, prefs);
+     const palKeys = Object.keys(cfg.palettes);
+     let currentPalette = cfg.palettes[palKeys[0]];
+     const sound = createSoundEngine(prefs);
+     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+     const sigOpt = ac ? { signal: ac.signal } : false;
+
+     const reduceQuery = typeof window.matchMedia === 'function'
+          ? window.matchMedia('(prefers-reduced-motion: reduce)')
+          : { matches: false };
+     let reducedMotion = Boolean(reduceQuery.matches);
+     ui.motionBadge.textContent = reducedMotion ? 'Reduced' : 'Normal';
+
+     let toastTimer = null;
+     function notify(msg, announce = true) {
+          ui.toast.textContent = msg;
+          ui.toast.classList.add('visible');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => ui.toast.classList.remove('visible'), 2200);
+          if (announce) ui.announcer.textContent = msg;
+     }
+
+     let progPts = null, progLine = null;
+     let B = null, atmoBufs = null, dynamicState = null;
+     const vsSource = cfg.vsSource || BASE_VS;
+
+     let W = 1, H = 1, DPR = 1;
+     let perfMgr = null;
+     function resize() {
+          const spec = perfMgr ? perfMgr.getSpec() : QUALITY_PRESETS.medium;
+          DPR = Math.min(window.devicePixelRatio || 1, spec.dprCap);
+          W = innerWidth;
+          H = innerHeight;
+          cv.width = Math.max(1, Math.round(W * DPR));
+          cv.height = Math.max(1, Math.round(H * DPR));
+          gl.viewport(0, 0, cv.width, cv.height);
+     }
+     perfMgr = createPerformanceManager(prefs, { onTierChange: resize });
+     addEventListener('resize', resize, sigOpt);
+     resize();
+
+     function uploadBuf(builder, usage = gl.STATIC_DRAW) {
+          const b = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, b);
+          gl.bufferData(gl.ARRAY_BUFFER, builder.data(), usage);
+          return { b, n: builder.count(), builder };
+     }
+
+     function deleteSceneBuffers() {
+          if (!B) return;
+          gl.deleteBuffer(B.pts.b);
+          gl.deleteBuffer(B.hair.b);
+          gl.deleteBuffer(B.conn.b);
+          gl.deleteBuffer(B.pollen.b);
+          if (B.extra) gl.deleteBuffer(B.extra.b);
+          B = null;
+     }
+
+     function rebuildBuffers() {
+          deleteSceneBuffers();
+          resetSeed(cfg.seed || 20261110);
+          const built = cfg.buildScene(currentPalette);
+          B = {
+               pts: uploadBuf(built.PTS),
+               hair: uploadBuf(built.HAIR),
+               conn: uploadBuf(built.CONN),
+               pollen: uploadBuf(built.POLLEN),
+               extra: built.EXTRA ? uploadBuf(built.EXTRA, gl.DYNAMIC_DRAW) : null
+          };
+          dynamicState = built.state || null;
+     }
+
+     function initGPU() {
+          progPts = createShaderProgram(gl, vsSource, FS_PTS);
+          progLine = createShaderProgram(gl, vsSource, FS_LINE);
+          const atmoBuilt = buildAtmosphere();
+          atmoBufs = {
+               fire: uploadBuf(atmoBuilt.FIRE),
+               rain: uploadBuf(atmoBuilt.RAIN)
+          };
+          rebuildBuffers();
+     }
+     initGPU();
+
+     function bind(o, loc) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
+          const S = STRIDE_FLOATS * 4;
+          const bindAttr = (name, size, off) => {
+               if (loc[name] < 0) return;
+               gl.enableVertexAttribArray(loc[name]);
+               gl.vertexAttribPointer(loc[name], size, gl.FLOAT, false, S, off);
+          };
+          bindAttr('aPos0', 3, 0);
+          bindAttr('aPos1', 3, 12);
+          bindAttr('aPos2', 3, 24);
+          bindAttr('aCol0', 3, 36);
+          bindAttr('aCol1', 3, 48);
+          bindAttr('aVec', 3, 60);
+          bindAttr('aSF', 4, 72);
+     }
+
+     let themeIdx = 0, atmoIdx = 0, contextLost = false, rafId = 0;
+     const morphDur = cfg.morphDur || 0.38;
+     const yOff = cfg.yOff !== undefined ? cfg.yOff : 0.15;
+     let last = performance.now();
+
+     let idleTimer = null;
+     function wakeDock() {
+          ui.dock.classList.add('active');
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(() => ui.dock.classList.remove('active'), 3800);
+     }
+     wakeDock();
+
+     const bloomCtrl = createBloomController({
+          bloomDuration: cfg.bloomDuration || 6.4,
+          reducedMotion,
+          onChime: (i, v) => sound.chime(i, v),
+          onLoopReset: () => { if (cfg.onReset) cfg.onReset(dynamicState, B, gl); }
+     });
+
+     const camCtrl = createCameraController({
+          cv,
+          getViewportSize: () => ({ W, H }),
+          initYaw: cfg.initYaw || 0,
+          initPitch: cfg.initPitch || 0,
+          initZoom: cfg.initZoom || 1.0,
+          sigOpt,
+          ac,
+          onInteract: wakeDock,
+          onTap: () => {
+               bloomCtrl.triggerPulse();
+               sound.chime(-1, 0.12);
+          },
+          onReset: () => notify('Camera reset')
+     });
+
+     function triggerBloom() {
+          bloomCtrl.triggerBloom();
+          if (cfg.onReset) cfg.onReset(dynamicState, B, gl);
+          ui.pauseBtn.textContent = 'Pause';
+          ui.pauseBtn.setAttribute('aria-pressed', 'false');
+          wakeDock();
+          notify(`Blooming ${cfg.title}`);
+     }
+
+     function cycleSpeed() {
+          const { speedIdx, label } = bloomCtrl.cycleSpeed();
+          ui.speedBtn.textContent = label;
+          ui.speedBtn.classList.toggle('on', speedIdx !== 0);
+          wakeDock();
+          notify(`Speed: ${label}`);
+     }
+
+     function cycleAtmo() {
+          atmoIdx = (atmoIdx + 1) % ATMOS.length;
+          ui.atmoBtn.textContent = ATMOS[atmoIdx];
+          ui.atmoBtn.classList.toggle('on', atmoIdx !== 0);
+          wakeDock();
+          notify(`Atmosphere: ${ATMOS[atmoIdx]}`);
+     }
+
+     function cycleTheme() {
+          themeIdx = (themeIdx + 1) % THEMES.length;
+          const th = THEMES[themeIdx];
+          ui.themeBtn.textContent = th.name;
+          document.body.classList.toggle('ink-mode', th.ink > 0.5);
+          ui.themeBtn.classList.toggle('on', themeIdx !== 0);
+          wakeDock();
+          notify(`Theme: ${th.name}`);
+     }
+
+     function setQuality(qKey) {
+          perfMgr.setQualityMode(qKey);
+          savePrefs(prefs);
+          Object.keys(ui.qualBtns).forEach(k => {
+               ui.qualBtns[k].classList.toggle('active', k === qKey);
+               ui.qualBtns[k].setAttribute('aria-pressed', k === qKey ? 'true' : 'false');
+          });
+          const spec = perfMgr.getSpec();
+          notify(`Quality: ${qKey === 'auto' ? 'Auto (' + spec.label + ')' : spec.label}`);
+     }
+
+     function togglePerfOverlay() {
+          prefs.perfOpen = !prefs.perfOpen;
+          savePrefs(prefs);
+          ui.perfOverlay.classList.toggle('open', prefs.perfOpen);
+          ui.perfToggleBtn.textContent = prefs.perfOpen ? 'On' : 'Off';
+          ui.perfToggleBtn.classList.toggle('active', prefs.perfOpen);
+     }
+
+     ui.rebloomBtn.addEventListener('click', triggerBloom);
+     ui.pauseBtn.addEventListener('click', () => {
+          const paused = bloomCtrl.togglePause();
+          ui.pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+          ui.pauseBtn.setAttribute('aria-pressed', String(paused));
+          wakeDock();
+          notify(paused ? 'Paused' : 'Resumed');
+     });
+     ui.speedBtn.addEventListener('click', cycleSpeed);
+     if (ui.actionBtn && cfg.action && cfg.action.onTrigger) {
+          ui.actionBtn.addEventListener('click', () => {
+               const st = bloomCtrl.getState();
+               cfg.action.onTrigger({
+                    bloom: st.bloom, state: dynamicState, B, gl, sound, notify,
+                    mouse: camCtrl.mouse, orbit: camCtrl.orbit
+               });
+               wakeDock();
+          });
+     }
+     ui.atmoBtn.addEventListener('click', cycleAtmo);
+     ui.themeBtn.addEventListener('click', cycleTheme);
+     ui.soundBtn.addEventListener('click', () => {
+          const on = sound.toggle();
+          ui.soundBtn.classList.toggle('on', on);
+          ui.soundBtn.textContent = on ? 'Sound On' : 'Sound';
+          ui.soundBtn.setAttribute('aria-pressed', String(on));
+          wakeDock();
+          notify(on ? 'Audio enabled' : 'Audio muted');
+     });
+
+     const toggleSettings = (force) => {
+          const open = force !== undefined ? force : !ui.settingsPanel.classList.contains('open');
+          ui.settingsPanel.classList.toggle('open', open);
+          ui.settingsBtn.setAttribute('aria-expanded', String(open));
+          ui.settingsBtn.classList.toggle('on', open);
+     };
+     ui.settingsBtn.addEventListener('click', () => toggleSettings());
+     ui.closeSetBtn.addEventListener('click', () => toggleSettings(false));
+
+     Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
+     ui.perfToggleBtn.addEventListener('click', togglePerfOverlay);
+     ui.ambVolRange.addEventListener('input', () => {
+          prefs.ambientVol = Number(ui.ambVolRange.value) / 100;
+          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+          savePrefs(prefs);
+     });
+     ui.chmVolRange.addEventListener('input', () => {
+          prefs.chimeVol = Number(ui.chmVolRange.value) / 100;
+          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+          savePrefs(prefs);
+     });
+
+     ui.bloomRange.addEventListener('input', () => {
+          bloomCtrl.setScrub(Number(ui.bloomRange.value) / 1000);
+          wakeDock();
+     });
+     ui.bloomRange.addEventListener('change', () => bloomCtrl.endScrub());
+
+     ui.dock.querySelectorAll('.swatch').forEach(btn => {
+          btn.addEventListener('click', () => {
+               const key = btn.dataset.pal;
+               if (!cfg.palettes[key]) return;
+               ui.dock.querySelectorAll('.swatch').forEach(s => {
+                    s.classList.remove('active');
+                    s.setAttribute('aria-pressed', 'false');
+               });
+               btn.classList.add('active');
+               btn.setAttribute('aria-pressed', 'true');
+               currentPalette = cfg.palettes[key];
+               rebuildBuffers();
+               triggerBloom();
+               notify(`Palette: ${currentPalette.name}`);
+          });
+     });
+
+     ui.snapBtn.addEventListener('click', () => {
+          try {
+               const a = document.createElement('a');
+               a.download = `${cfg.slug}-${currentPalette.name.toLowerCase().replace(/\s+/g, '-')}.png`;
+               a.href = cv.toDataURL('image/png');
+               a.click();
+               notify('Snapshot saved');
+          } catch (_) {
+               notify('Could not export snapshot');
+          }
+     });
+
+     addEventListener('keydown', e => {
+          const tag = document.activeElement && document.activeElement.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+          if (e.key === ' ') { ui.pauseBtn.click(); e.preventDefault(); }
+          else if (e.key === 'r' || e.key === 'R') triggerBloom();
+          else if (e.key === 'h' || e.key === 'H') ui.hud.classList.toggle('hidden');
+          else if (e.key === 's' || e.key === 'S') ui.snapBtn.click();
+          else if (e.key === 'a' || e.key === 'A') cycleAtmo();
+          else if (e.key === 't' || e.key === 'T') cycleTheme();
+          else if (e.key === 'm' || e.key === 'M') ui.soundBtn.click();
+          else if (e.key === 'l' || e.key === 'L') cycleSpeed();
+          else if (e.key === 'p' || e.key === 'P') togglePerfOverlay();
+          else if (e.key === 'b' || e.key === 'B') { if (ui.actionBtn) ui.actionBtn.click(); }
+          else if (e.key === 'Escape') toggleSettings(false);
+          else if (e.key === 'ArrowLeft') { camCtrl.nudgeYaw(-0.14); e.preventDefault(); }
+          else if (e.key === 'ArrowRight') { camCtrl.nudgeYaw(0.14); e.preventDefault(); }
+          else if (e.key === 'ArrowUp') { camCtrl.nudgePitch(-0.12); e.preventDefault(); }
+          else if (e.key === 'ArrowDown') { camCtrl.nudgePitch(0.12); e.preventDefault(); }
+          else if (e.key === '+' || e.key === '=') camCtrl.nudgeZoom(1.12);
+          else if (e.key === '-' || e.key === '_') camCtrl.nudgeZoom(1 / 1.12);
+          else if (e.key === '0') camCtrl.reset();
+     }, sigOpt);
+
+     cv.addEventListener('webglcontextlost', e => {
+          e.preventDefault();
+          contextLost = true;
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          notify('Graphics context paused—restoring...');
+     }, sigOpt);
+
+     cv.addEventListener('webglcontextrestored', () => {
+          contextLost = false;
+          initGPU();
+          resize();
+          last = performance.now();
+          rafId = requestAnimationFrame(frameLoop);
+          notify('Graphics context restored');
+     }, sigOpt);
+
+     document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               sound.suspend();
+          } else if (!contextLost && !rafId) {
+               last = performance.now();
+               sound.resume();
+               rafId = requestAnimationFrame(frameLoop);
+          }
+     }, sigOpt);
+
+     if (reduceQuery.addEventListener) {
+          reduceQuery.addEventListener('change', e => {
+               reducedMotion = Boolean(e.matches);
+               ui.motionBadge.textContent = reducedMotion ? 'Reduced' : 'Normal';
+               bloomCtrl.setReducedMotion(reducedMotion);
+               if (reducedMotion) {
+                    ui.speedBtn.textContent = '1×';
+                    ui.speedBtn.classList.remove('on');
+               }
+          }, sigOpt);
+     }
+
+     function destroy() {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          sound.dispose();
+          if (gl && !contextLost) {
+               deleteSceneBuffers();
+               if (atmoBufs) { gl.deleteBuffer(atmoBufs.fire.b); gl.deleteBuffer(atmoBufs.rain.b); }
+               if (progPts) gl.deleteProgram(progPts.p);
+               if (progLine) gl.deleteProgram(progLine.p);
+          }
+          if (ac) ac.abort();
+     }
+     addEventListener('pagehide', destroy);
+
+     function setUniforms(U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse) {
+          gl.uniformMatrix3fv(U.uR, false, R);
+          gl.uniform1f(U.uT, t);
+          gl.uniform1f(U.uBloom, bloom);
+          gl.uniform1f(U.uAsp, asp);
+          gl.uniform1f(U.uF, fVal);
+          gl.uniform1f(U.uPs, psVal);
+          gl.uniform1f(U.uHair, hairVal);
+          gl.uniform1f(U.uZoom, zoom);
+          gl.uniform1f(U.uPulse, pulse);
+          gl.uniform1f(U.uDur, morphDur);
+          gl.uniform1f(U.uYOff, yOff);
+          gl.uniform1f(U.uInk, inkVal);
+          if (U.uPtsKeep) gl.uniform1f(U.uPtsKeep, qSpec.ptsScale);
+          if (U.uLineKeep) gl.uniform1f(U.uLineKeep, qSpec.lineScale);
+          if (U.uMotion) gl.uniform1f(U.uMotion, motionVal);
+          gl.uniform2f(U.uMouseNDC, camCtrl.mouse.ndcX, camCtrl.mouse.ndcY);
+          gl.uniform2f(U.uMouseVel, camCtrl.mouse.vx, camCtrl.mouse.vy);
+          const cu = (dynamicState && dynamicState.custom) || [0, 0, 0, 0];
+          if (U.uCustom) gl.uniform4f(U.uCustom, cu[0], cu[1], cu[2], cu[3]);
+     }
+
+     function frameLoop(now) {
+          if (contextLost || document.hidden) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+          last = now;
+
+          const { t, bloom, pulse } = bloomCtrl.step(dt);
+          const st = bloomCtrl.getState();
+          const { zoom, windSpeed } = camCtrl.step(dt);
+          sound.updateWind(windSpeed);
+
+          if (!st.scrubbing) ui.bloomRange.value = Math.round(bloom * 1000);
+          ui.stageLabel.textContent = `${Math.round(bloom * 100)}%`;
+          ui.statusText.textContent = cfg.statusFor
+               ? cfg.statusFor(bloom, currentPalette, dynamicState)
+               : (bloom < 0.05 ? `${currentPalette.name} · Bud`
+                    : bloom < 0.45 ? `${currentPalette.name} · Unfurling`
+                         : bloom < 0.98 ? `${currentPalette.name} · Blooming`
+                              : `${currentPalette.name} · Full Bloom`);
+
+          const motionVal = reducedMotion ? 0.08 : 1.0;
+          const track = cfg.trackMouse || 0;
+          const ay = Math.sin(t * 0.23) * 0.10 * motionVal + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
+          const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
+          const R = rotationMatrix(ay, ax);
+          const asp = cv.width / cv.height;
+          const qSpec = perfMgr.getSpec();
+          const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
+          const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qSpec.ptsScale) * 0.35);
+          const hairVal = 1.0 + 0.45 * motionVal * Math.sin(t * 0.55);
+
+          if (cfg.onFrame && !st.paused) {
+               cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
+          }
+
+          const theme = THEMES[themeIdx];
+          const inkVal = theme.ink;
+          let drawCalls = 0;
+          gl.depthMask(true);
+          gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthFunc(gl.LEQUAL);
+
+          gl.useProgram(progPts.p);
+          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
+          gl.disable(gl.BLEND);
+          gl.depthMask(true);
+          gl.uniform1f(progPts.U.uAlpha, 1.0);
+          gl.uniform1f(progPts.U.uBias, 0.0);
+          if (B.pts.n > 0) {
+               bind(B.pts, progPts.loc);
+               gl.drawArrays(gl.POINTS, 0, B.pts.n);
+               drawCalls++;
+          }
+
+          gl.useProgram(progLine.p);
+          setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.depthMask(false);
+          if (B.conn.n > 0) {
+               const baseConn = cfg.connAlpha !== undefined ? cfg.connAlpha : (0.07 + 0.14 * smooth(0.15, 0.9, bloom));
+               gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? baseConn * 1.15 : baseConn);
+               gl.uniform1f(progLine.U.uBias, 0.0);
+               bind(B.conn, progLine.loc);
+               gl.drawArrays(gl.LINES, 0, B.conn.n);
+               drawCalls++;
+          }
+          if (B.hair.n > 0) {
+               gl.uniform1f(progLine.U.uAlpha, cfg.hairAlpha !== undefined ? cfg.hairAlpha : 0.72);
+               gl.uniform1f(progLine.U.uBias, 0.004);
+               bind(B.hair, progLine.loc);
+               gl.drawArrays(gl.LINES, 0, B.hair.n);
+               drawCalls++;
+          }
+          if (B.extra && B.extra.n > 0) {
+               const exA = typeof cfg.extraAlpha === 'function' ? cfg.extraAlpha(bloom, dynamicState) : (cfg.extraAlpha !== undefined ? cfg.extraAlpha : 0.85);
+               if (exA > 0.004) {
+                    gl.uniform1f(progLine.U.uAlpha, exA);
+                    gl.uniform1f(progLine.U.uBias, 0.005);
+                    bind(B.extra, progLine.loc);
+                    gl.drawArrays(cfg.extraMode === 'POINTS' ? gl.POINTS : gl.LINES, 0, B.extra.n);
+                    drawCalls++;
+               }
+          }
+          if (atmoIdx === 2 && !reducedMotion) {
+               gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? 0.34 : 0.28);
+               gl.uniform1f(progLine.U.uBias, 0.006);
+               bind(atmoBufs.rain, progLine.loc);
+               gl.drawArrays(gl.LINES, 0, atmoBufs.rain.n);
+               drawCalls++;
+          }
+
+          gl.useProgram(progPts.p);
+          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
+          gl.blendFunc(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+          if (B.pollen.n > 0) {
+               gl.uniform1f(progPts.U.uAlpha, inkVal > 0.5 ? 0.72 : 0.85);
+               gl.uniform1f(progPts.U.uBias, 0.006);
+               bind(B.pollen, progPts.loc);
+               gl.drawArrays(gl.POINTS, 0, B.pollen.n);
+               drawCalls++;
+          }
+          if (atmoIdx === 1) {
+               gl.uniform1f(progPts.U.uAlpha, 0.92);
+               gl.uniform1f(progPts.U.uBias, 0.008);
+               bind(atmoBufs.fire, progPts.loc);
+               gl.drawArrays(gl.POINTS, 0, atmoBufs.fire.n);
+               drawCalls++;
+          }
+
+          const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden });
+          if (winDone && prefs.perfOpen && B) {
+               const m = perfMgr.formatHUD(B, cv.width, cv.height, DPR);
+               ui.perfOverlay.textContent =
+                    `FPS: ${m.currentFps.toFixed(1)} (avg ${m.avgFps.toFixed(1)}) · ${m.frameMs.toFixed(1)} ms\n` +
+                    `Quality: ${prefs.quality === 'auto' ? 'Auto (' + m.spec.label + ')' : m.spec.label} · ${m.canvasW}×${m.canvasH} @${m.dpr.toFixed(2)}x\n` +
+                    `Active: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${drawCalls}`;
+          }
+          rafId = requestAnimationFrame(frameLoop);
+     }
+
+     rafId = requestAnimationFrame(frameLoop);
+     return { destroy, bloomCtrl, camCtrl, perfMgr };
+}

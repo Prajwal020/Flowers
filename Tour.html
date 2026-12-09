@@ -177,26 +177,8 @@
           <a class="btn" id="openDirect" href="LilyBloom.html">Open Standalone</a>
      </nav>
 
-     <script>
-          const TOUR = [
-               { name: 'Stargazer Lily', file: 'LilyBloom.html' },
-               { name: 'Velvet Rose', file: 'Rose.html' },
-               { name: 'Red Spider Lily', file: 'SpiderLily.html' },
-               { name: 'Sacred Lotus', file: 'Lotus.html' },
-               { name: 'Morning Glory', file: 'MorningGlory.html' },
-               { name: 'Sakura Branch', file: 'Sakura.html' },
-               { name: 'Passionflower', file: 'Passionflower.html' },
-               { name: 'Wisteria Cascade', file: 'Wisteria.html' },
-               { name: 'Sunflower', file: 'Sunflower.html' },
-               { name: 'Bird of Paradise', file: 'BirdOfParadise.html' },
-               { name: 'Bleeding Heart', file: 'BleedingHeart.html' },
-               { name: 'Queen of the Night', file: 'QueenOfTheNight.html' },
-               { name: 'Hydrangea Cloud', file: 'Hydrangea.html' },
-               { name: 'Dahlia Mandala', file: 'Dahlia.html' },
-               { name: 'Dandelion Clock', file: 'Dandelion.html' },
-               { name: 'Venus Flytrap', file: 'VenusFlytrap.html' },
-               { name: 'Fern & Night Fungi', file: 'Fern.html' }
-          ];
+     <script type="module">
+          import { TOUR_SLIDES as TOUR } from './src/species/registry.js';
 
           const stage = document.getElementById('stage');
           const tourInfo = document.getElementById('tourInfo');

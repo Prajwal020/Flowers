@@ -1,0 +1,237 @@
+import { test, expect } from '@playwright/test';
+import { SPECIES_CATALOG } from '../../src/species/registry.js';
+
+function trackErrors(page) {
+     const errors = [];
+     page.on('pageerror', err => errors.push(`pageerror: ${err.message}`));
+     page.on('console', msg => {
+          if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+     });
+     return errors;
+}
+
+async function sampleRenderedPixels(page) {
+     return page.evaluate(() => {
+          const glCanvas = document.getElementById('gl');
+          if (!glCanvas || !glCanvas.width || !glCanvas.height) return { nonZero: 0, width: 0, height: 0 };
+          const probe = document.createElement('canvas');
+          probe.width = 64;
+          probe.height = 64;
+          const ctx = probe.getContext('2d');
+          ctx.drawImage(glCanvas, 0, 0, 64, 64);
+          const data = ctx.getImageData(0, 0, 64, 64).data;
+          let nonZero = 0;
+          for (let i = 0; i < data.length; i += 4) {
+               if (data[i] > 6 || data[i + 1] > 6 || data[i + 2] > 6) nonZero++;
+          }
+          return { nonZero, width: glCanvas.width, height: glCanvas.height };
+     });
+}
+
+test.describe('Gallery Navigation & Filtering', () => {
+     test('renders all 17 flower cards, filters categories cleanly, and avoids console errors', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/index.html');
+          await expect(page.locator('h1')).toHaveText('Choose a Flower to Bloom');
+          await expect(page.locator('#grid .card')).toHaveCount(17);
+
+          // Category filtering & ARIA pressed state
+          const specialBtn = page.locator('.pill[data-filter="special"]');
+          await specialBtn.click();
+          await expect(specialBtn).toHaveAttribute('aria-pressed', 'true');
+          await expect(page.locator('#grid .card:not(.hidden)')).toHaveCount(5);
+
+          await page.locator('.pill[data-filter="all"]').click();
+          await expect(page.locator('#grid .card:not(.hidden)')).toHaveCount(17);
+          expect(errors).toEqual([]);
+     });
+});
+
+test.describe('All 17 Botanical Species WebGL & Render Check', () => {
+     for (const sp of SPECIES_CATALOG) {
+          test(`loads and renders WebGL points on ${sp.file}`, async ({ page }) => {
+               const errors = trackErrors(page);
+               await page.goto(`/${sp.file}`);
+               await expect(page.locator('#gl')).toBeVisible();
+               await expect(page.locator('#dock')).toBeVisible();
+
+               // Scrub bloom slider to 100% and verify non-empty WebGL frame
+               await page.locator('#bloomRange').evaluate(el => {
+                    el.value = '1000';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+               });
+               await page.waitForTimeout(150);
+               const px = await sampleRenderedPixels(page);
+               expect(px.width).toBeGreaterThan(0);
+               expect(px.height).toBeGreaterThan(0);
+               expect(px.nonZero).toBeGreaterThan(20);
+               expect(errors).toEqual([]);
+          });
+     }
+});
+
+test.describe('Interactive Controls, Settings, Themes, Audio, Snapshots & Actions', () => {
+     test('supports palette switching, pause, theme, atmo, perf HUD, snapshot, and persisted quality', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+
+          // Palette switch updates aria-pressed & active class
+          const swatches = page.locator('.swatch');
+          await expect(swatches).toHaveCount(4);
+          await swatches.nth(1).click();
+          await expect(swatches.nth(1)).toHaveAttribute('aria-pressed', 'true');
+          await expect(swatches.nth(0)).toHaveAttribute('aria-pressed', 'false');
+
+          // Theme cycling triggers Sumi-e ink-mode
+          await page.keyboard.press('t');
+          await page.keyboard.press('t');
+          await expect(page.locator('body')).toHaveClass(/ink-mode/);
+          await expect(page.locator('#themeBtn')).toHaveText('Sumi-e');
+
+          // Atmosphere cycling (Still -> Fireflies)
+          await page.keyboard.press('a');
+          await expect(page.locator('#atmoBtn')).toHaveText('Fireflies');
+
+          // Pause / Resume via Space
+          await page.keyboard.press(' ');
+          await expect(page.locator('#pauseBtn')).toHaveText('Resume');
+          await expect(page.locator('#pauseBtn')).toHaveAttribute('aria-pressed', 'true');
+          await page.keyboard.press(' ');
+          await expect(page.locator('#pauseBtn')).toHaveText('Pause');
+
+          // Settings modal & Quality persistence
+          await page.locator('#settingsBtn').click();
+          await expect(page.locator('[role="dialog"]')).toHaveClass(/open/);
+          await page.locator('.seg-btn[data-qual="low"]').click();
+          await page.locator('#perfToggleBtn').click();
+          await page.locator('#closeSetBtn').click();
+          await expect(page.locator('.perf-overlay')).toHaveClass(/open/);
+
+          // Reload confirms persisted low quality & open perf overlay
+          await page.reload();
+          await expect(page.locator('.perf-overlay')).toHaveClass(/open/);
+          await page.locator('#settingsBtn').click();
+          await expect(page.locator('.seg-btn[data-qual="low"]')).toHaveAttribute('aria-pressed', 'true');
+
+          // Audio toggle & Snapshot download
+          await page.locator('#soundBtn').click();
+          await expect(page.locator('#soundBtn')).toHaveAttribute('aria-pressed', 'true');
+
+          const [download] = await Promise.all([
+               page.waitForEvent('download'),
+               page.locator('#snapBtn').click()
+          ]);
+          expect(download.suggestedFilename()).toMatch(/^lily-.*\.png$/);
+          expect(errors).toEqual([]);
+     });
+
+     test('keyboard B actions trigger cleanly on VenusFlytrap, Dandelion, and Sunflower', async ({ page }) => {
+          const errors = trackErrors(page);
+          for (const [file, btnText] of [
+               ['VenusFlytrap.html', 'Snap Traps'],
+               ['Dandelion.html', 'Blow Seeds'],
+               ['Sunflower.html', 'Turn Light']
+          ]) {
+               await page.goto(`/${file}`);
+               await expect(page.locator('#actionBtn')).toHaveText(btnText);
+               await page.keyboard.press('b');
+               await expect(page.locator('.toast')).toHaveClass(/visible/);
+          }
+          expect(errors).toEqual([]);
+     });
+});
+
+test.describe('Bouquet Composer & Secure Fragment Sharing', () => {
+     test('composes, encodes #v=2 fragment, neutralizes XSS note, and decodes legacy links', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Bouquet.html');
+
+          // Pick 3 stems and enter potentially hazardous XSS string
+          const speciesBtns = page.locator('#speciesGrid .sp-btn');
+          await speciesBtns.nth(0).click();
+          await speciesBtns.nth(1).click();
+          await speciesBtns.nth(2).click();
+          await page.locator('#noteInput').fill('<script>alert(1)</script> For You');
+          await page.locator('[data-arr="crescent"]').click();
+          await page.locator('#composeBtn').click();
+
+          await page.waitForTimeout(120);
+          const url = new URL(page.url());
+          expect(url.search).toBe('');
+          expect(url.hash).toMatch(/^#v=2&/);
+
+          // Reload clean page at shared fragment
+          await page.goto('/Bouquet.html' + url.hash);
+          await expect(page.locator('#dedicationBanner')).toContainText('<script>alert(1)</script> For You');
+          await expect(page.locator('#dedicationBanner script')).toHaveCount(0);
+          await expect(page.locator('#stemChips .stem-chip')).toHaveCount(3);
+
+          // Test legacy query parameter migration
+          await page.goto('/Bouquet.html?picks=sakura:1,rose:2&arr=wreath&mood=golden&note=Legacy');
+          await page.waitForTimeout(100);
+          const migrated = new URL(page.url());
+          expect(migrated.search).toBe('');
+          expect(migrated.hash).toContain('mood=golden');
+
+          // Test corrupted URL shows warning notice cleanly
+          await page.goto('/Bouquet.html#v=2&picks=invalid_species:99');
+          await expect(page.locator('#privacyHint')).toHaveClass(/warn/);
+          expect(errors).toEqual([]);
+     });
+});
+
+test.describe('Botanical Tour & Accessibility / Recovery Edge Cases', () => {
+     test('Tour advances slides cleanly without console errors', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Tour.html');
+          await expect(page.locator('#tourInfo')).toContainText('Tour 1 / 17');
+          await page.locator('#nextBtn').click();
+          await expect(page.locator('#tourInfo')).toContainText('Tour 2 / 17');
+          await page.locator('#pauseTourBtn').click();
+          await expect(page.locator('#pauseTourBtn')).toHaveAttribute('aria-pressed', 'true');
+          expect(errors).toEqual([]);
+     });
+
+     test('honors prefers-reduced-motion, WebGL unavailable fallback, and context loss recovery', async ({ page, context }) => {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          await page.goto('/Rose.html');
+          await expect(page.locator('#stageLabel')).toHaveText('100%');
+          await page.locator('#settingsBtn').click();
+          await expect(page.locator('.settings-panel')).toContainText('Reduced');
+
+          // Synthetic WebGL context loss & restore
+          await page.evaluate(() => {
+               const cv = document.getElementById('gl');
+               cv.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+               cv.dispatchEvent(new Event('webglcontextrestored'));
+          });
+          await expect(page.locator('.toast')).toContainText('restored');
+
+          // WebGL unavailable fallback on fresh page
+          const fbPage = await context.newPage();
+          await fbPage.addInitScript(() => {
+               HTMLCanvasElement.prototype.getContext = () => null;
+          });
+          await fbPage.goto('/Sunflower.html');
+          await expect(fbPage.locator('.webgl-fallback')).toBeVisible();
+          await expect(fbPage.locator('.webgl-fallback a')).toHaveAttribute('href', 'index.html');
+          await fbPage.close();
+     });
+});
+
+test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {
+     const WIDTHS = [320, 375, 430, 768, 1024, 1440, 1920];
+     const PAGES = ['/index.html', '/LilyBloom.html', '/Bouquet.html', '/Tour.html'];
+
+     for (const w of WIDTHS) {
+          test(`zero horizontal overflow across core pages at ${w}px`, async ({ page }) => {
+               await page.setViewportSize({ width: w, height: w <= 430 ? 780 : 900 });
+               for (const p of PAGES) {
+                    await page.goto(p);
+                    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+                    expect(overflow, `${p} overflow at ${w}px`).toBeLessThanOrEqual(1);
+               }
+          });
+     }
+});

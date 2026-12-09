@@ -5,459 +5,19 @@
      <meta charset="utf-8">
      <meta name="viewport" content="width=device-width,initial-scale=1">
      <title>Lily Bloom — Living Point-Lines</title>
-     <style>
-          :root {
-               --glass: rgba(14, 12, 16, 0.62);
-               --border: rgba(255, 255, 255, 0.12);
-               --text: rgba(255, 245, 248, 0.88);
-               --muted: rgba(255, 245, 248, 0.48);
-               --accent: #f35b88;
-               --focus-ring: #f7a8c2;
-          }
-
-          .back-link:focus-visible,
-          .btn:focus-visible,
-          .swatch:focus-visible,
-          input[type="range"]:focus-visible,
-          canvas:focus-visible {
-               outline: 2px solid var(--focus-ring);
-               outline-offset: 2px;
-          }
-
-          * {
-               box-sizing: border-box;
-               user-select: none;
-               -webkit-user-select: none;
-          }
-
-          html,
-          body {
-               margin: 0;
-               height: 100%;
-               background: #000;
-               overflow: hidden;
-               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-               color: var(--text);
-          }
-
-          canvas {
-               position: fixed;
-               inset: 0;
-               width: 100%;
-               height: 100%;
-               display: block;
-               cursor: grab;
-               touch-action: none;
-          }
-
-          canvas:active {
-               cursor: grabbing;
-          }
-
-          .hud {
-               position: fixed;
-               inset: 0;
-               pointer-events: none;
-               transition: opacity 0.45s ease;
-          }
-
-          .hud.hidden {
-               opacity: 0;
-          }
-
-          .top-left {
-               position: fixed;
-               top: 22px;
-               left: 26px;
-               display: flex;
-               flex-direction: column;
-               gap: 8px;
-          }
-
-          .back-link {
-               pointer-events: auto;
-               display: inline-flex;
-               align-items: center;
-               gap: 6px;
-               width: fit-content;
-               padding: 5px 11px;
-               border-radius: 999px;
-               background: rgba(255, 255, 255, 0.06);
-               border: 1px solid rgba(255, 255, 255, 0.12);
-               color: var(--muted);
-               text-decoration: none;
-               font-size: 11px;
-               letter-spacing: 0.08em;
-               text-transform: uppercase;
-               backdrop-filter: blur(10px);
-               -webkit-backdrop-filter: blur(10px);
-               transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
-          }
-
-          .back-link:hover {
-               color: var(--text);
-               background: rgba(255, 255, 255, 0.14);
-               border-color: rgba(255, 255, 255, 0.26);
-          }
-
-          body.embed-mode .back-link {
-               display: none;
-          }
-
-          .title-tag {
-               display: flex;
-               flex-direction: column;
-               gap: 4px;
-               opacity: 0.72;
-               transition: opacity 0.4s ease;
-          }
-
-          .title-tag h1 {
-               margin: 0;
-               font-size: 13px;
-               font-weight: 500;
-               letter-spacing: 0.24em;
-               text-transform: uppercase;
-               color: var(--text);
-          }
-
-          .title-tag .sub {
-               font-size: 11px;
-               letter-spacing: 0.08em;
-               color: var(--muted);
-          }
-
-          .dock {
-               position: fixed;
-               bottom: 22px;
-               left: 50%;
-               transform: translateX(-50%);
-               pointer-events: auto;
-               display: flex;
-               align-items: center;
-               gap: 12px;
-               padding: 8px 14px;
-               border-radius: 999px;
-               background: var(--glass);
-               border: 1px solid var(--border);
-               backdrop-filter: blur(14px);
-               -webkit-backdrop-filter: blur(14px);
-               box-shadow: 0 10px 36px rgba(0, 0, 0, 0.65);
-               opacity: 0.42;
-               transition: opacity 0.35s ease, transform 0.35s ease;
-               max-width: calc(100vw - 24px);
-               flex-wrap: wrap;
-               justify-content: center;
-          }
-
-          .dock:hover,
-          .dock.active {
-               opacity: 1;
-          }
-
-          .btn {
-               appearance: none;
-               border: 1px solid rgba(255, 255, 255, 0.14);
-               background: rgba(255, 255, 255, 0.06);
-               color: var(--text);
-               font-size: 11px;
-               letter-spacing: 0.06em;
-               padding: 6px 11px;
-               border-radius: 999px;
-               cursor: pointer;
-               transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
-               display: inline-flex;
-               align-items: center;
-               gap: 5px;
-               white-space: nowrap;
-          }
-
-          .btn:hover {
-               background: rgba(255, 255, 255, 0.14);
-               border-color: rgba(255, 255, 255, 0.28);
-          }
-
-          .btn:active {
-               transform: scale(0.96);
-          }
-
-          .btn.primary {
-               background: rgba(243, 91, 136, 0.2);
-               border-color: rgba(243, 91, 136, 0.45);
-          }
-
-          .btn.primary:hover {
-               background: rgba(243, 91, 136, 0.32);
-          }
-
-          .sep {
-               width: 1px;
-               height: 18px;
-               background: rgba(255, 255, 255, 0.12);
-          }
-
-          .scrubber {
-               display: flex;
-               align-items: center;
-               gap: 8px;
-          }
-
-          .scrubber label {
-               font-size: 10px;
-               text-transform: uppercase;
-               letter-spacing: 0.12em;
-               color: var(--muted);
-               min-width: 58px;
-               text-align: right;
-          }
-
-          input[type="range"] {
-               -webkit-appearance: none;
-               appearance: none;
-               width: 108px;
-               height: 4px;
-               border-radius: 999px;
-               background: rgba(255, 255, 255, 0.18);
-               outline: none;
-               cursor: pointer;
-          }
-
-          input[type="range"]::-webkit-slider-thumb {
-               -webkit-appearance: none;
-               appearance: none;
-               width: 12px;
-               height: 12px;
-               border-radius: 50%;
-               background: #fff;
-               box-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
-               cursor: pointer;
-               transition: transform 0.15s ease;
-          }
-
-          input[type="range"]::-webkit-slider-thumb:hover {
-               transform: scale(1.2);
-          }
-
-          .palettes {
-               display: flex;
-               align-items: center;
-               gap: 6px;
-          }
-
-          .swatch {
-               width: 16px;
-               height: 16px;
-               border-radius: 50%;
-               border: 1.5px solid rgba(255, 255, 255, 0.28);
-               cursor: pointer;
-               padding: 0;
-               transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-          }
-
-          .swatch:hover {
-               transform: scale(1.18);
-          }
-
-          .swatch.active {
-               border-color: #fff;
-               box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
-               transform: scale(1.12);
-          }
-
-          .hint {
-               position: fixed;
-               top: 22px;
-               right: 26px;
-               font-size: 11px;
-               letter-spacing: 0.05em;
-               color: var(--muted);
-               text-align: right;
-               line-height: 1.55;
-               opacity: 0.65;
-          }
-
-          @media (max-width: 820px) {
-               .hint,
-               .sep {
-                    display: none;
-               }
-               .top-left {
-                    top: calc(12px + env(safe-area-inset-top));
-                    left: 14px;
-                    max-width: calc(100vw - 32px);
-               }
-               .dock {
-                    bottom: calc(12px + env(safe-area-inset-bottom));
-                    padding: 7px 12px;
-                    gap: 8px;
-                    flex-wrap: nowrap;
-                    overflow-x: auto;
-                    justify-content: flex-start;
-                    scrollbar-width: none;
-                    -webkit-overflow-scrolling: touch;
-                    max-width: calc(100vw - 16px);
-                    opacity: 0.88;
-               }
-               .dock::-webkit-scrollbar {
-                    display: none;
-               }
-               .btn,
-               .scrubber,
-               .palettes {
-                    flex-shrink: 0;
-               }
-               .btn {
-                    padding: 7px 11px;
-               }
-               .swatch {
-                    width: 18px;
-                    height: 18px;
-               }
-               input[type="range"] {
-                    width: 84px;
-               }
-          }
-
-          .toast {
-               position: fixed;
-               bottom: 84px;
-               left: 50%;
-               transform: translateX(-50%) translateY(6px);
-               z-index: 40;
-               padding: 7px 14px;
-               border-radius: 999px;
-               background: var(--glass);
-               border: 1px solid var(--border);
-               backdrop-filter: blur(12px);
-               color: var(--text);
-               font-size: 11px;
-               letter-spacing: 0.04em;
-               opacity: 0;
-               pointer-events: none;
-               transition: opacity 0.25s ease, transform 0.25s ease;
-          }
-
-          .toast.visible {
-               opacity: 1;
-               transform: translateX(-50%) translateY(0);
-          }
-
-          .webgl-fallback {
-               position: fixed;
-               inset: 0;
-               display: flex;
-               flex-direction: column;
-               align-items: center;
-               justify-content: center;
-               gap: 14px;
-               padding: 24px;
-               text-align: center;
-               background: #06060b;
-               color: var(--text);
-               z-index: 50;
-          }
-
-          .webgl-fallback h1 {
-               margin: 0;
-               font-weight: 400;
-               font-size: 22px;
-               letter-spacing: 0.14em;
-               text-transform: uppercase;
-          }
-
-          .webgl-fallback p {
-               margin: 0;
-               max-width: 440px;
-               color: var(--muted);
-               font-size: 13px;
-               line-height: 1.6;
-          }
-
-          @media (max-width: 350px) {
-               .top-left { left: 10px; top: calc(10px + env(safe-area-inset-top)); }
-               .title-tag h1 { font-size: 12px; letter-spacing: 0.16em; }
-               .dock { padding: 6px 8px; gap: 5px; }
-               .btn { padding: 6px 9px; font-size: 10px; }
-          }
-
-          @media (prefers-reduced-motion: reduce) {
-               *, *::before, *::after { transition-duration: 0.01ms !important; }
-          }
-     </style>
+     <link rel="stylesheet" href="flower.css">
 </head>
 
 <body>
-     <canvas id="gl" tabindex="0" role="img" aria-label="Lilium interactive 3D WebGL bloom canvas"></canvas>
-
-     <div class="hud" id="hud">
-          <div class="top-left">
-               <a class="back-link" href="index.html" title="Back to Flower Gallery">← Gallery</a>
-               <div class="title-tag">
-                    <h1>Lilium</h1>
-                    <div class="sub" id="statusText">Awakening bud...</div>
-               </div>
-          </div>
-
-          <div class="hint">
-               Drag/Arrows to orbit · Scroll/Pinch/+/- zoom · 0 reset<br>
-               Click for pulse · R re-bloom · H hide UI
-          </div>
-
-          <nav class="dock active" id="dock" aria-label="Lily controls">
-               <button type="button" class="btn primary" id="rebloomBtn" title="Replay bloom (R)">Re-bloom</button>
-               <button type="button" class="btn" id="pauseBtn" title="Pause / Resume (Space)" aria-pressed="false">Pause</button>
-               <div class="sep"></div>
-               <div class="scrubber">
-                    <label id="stageLabel" for="bloomRange">0%</label>
-                    <input id="bloomRange" type="range" min="0" max="1000" value="0" aria-label="Bloom progress">
-               </div>
-               <div class="sep"></div>
-               <div class="palettes" role="group" aria-label="Botanical color palettes">
-                    <button type="button" class="swatch active" data-pal="stargazer" title="Stargazer" aria-label="Stargazer palette" aria-pressed="true" style="background: radial-gradient(circle at 35% 35%, #ff8cb0, #b80f40);"></button>
-                    <button type="button" class="swatch" data-pal="casablanca" title="Casablanca" aria-label="Casablanca palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #ffffff, #a8bda2);"></button>
-                    <button type="button" class="swatch" data-pal="tiger" title="Tiger Sunset" aria-label="Tiger Sunset palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #ffd278, #e63b0f);"></button>
-                    <button type="button" class="swatch" data-pal="nightshade" title="Nightshade" aria-label="Nightshade palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #e7baff, #54147a);"></button>
-               </div>
-               <div class="sep"></div>
-               <button type="button" class="btn" id="snapBtn" title="Save snapshot (S)">Save</button>
-          </nav>
-     </div>
-     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-     <script>
-          (() => {
-          const TAU = Math.PI * 2;
-          const cv = document.getElementById('gl');
-          let gl = null;
-          try {
-               gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true })
-                    || cv.getContext('experimental-webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
-          } catch (_) { gl = null; }
-          if (!gl) {
-               const fb = document.createElement('div');
-               fb.className = 'webgl-fallback';
-               const h1 = document.createElement('h1'); h1.textContent = 'Lilium';
-               const p = document.createElement('p'); p.textContent = 'WebGL is unavailable or disabled in this browser. Enable hardware acceleration or open on a WebGL-capable device.';
-               const a = document.createElement('a'); a.className = 'back-link'; a.href = 'index.html'; a.textContent = '← Back to Gallery';
-               fb.append(h1, p, a);
-               document.body.appendChild(fb);
-               return;
-          }
-
-          let _s = 20261110;
-          function resetSeed(s = 20261110) { _s = s >>> 0; }
-          function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
-          const rnd = (a, b) => a + rand() * (b - a);
-          const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
-          const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-          const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-          const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-          const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-          const LIGHT = norm([-0.35, 0.55, 0.78]);
+     <canvas id="gl"></canvas>
+     <script type="module">
+          import * as E from './src/engine/flowerEngine.js';
+          const { TAU, rand, rnd, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface } = E;
 
           const PALETTES = {
                stargazer: {
                     name: 'Stargazer',
+                    swatch: 'radial-gradient(circle at 35% 35%, #ff8cb0, #b80f40)',
                     crimson: [0.82, 0.07, 0.27], pink: [0.95, 0.33, 0.52], pale: [1.0, 0.86, 0.91], deep: [0.46, 0.01, 0.14],
                     nectar: [0.90, 0.82, 0.22], backPink: [0.80, 0.42, 0.55], backGreen: [0.60, 0.70, 0.30],
                     budGreen: [0.36, 0.54, 0.18], budTip: [0.86, 0.56, 0.66],
@@ -466,6 +26,7 @@
                },
                casablanca: {
                     name: 'Casablanca',
+                    swatch: 'radial-gradient(circle at 35% 35%, #ffffff, #a8bda2)',
                     crimson: [0.86, 0.88, 0.84], pink: [0.96, 0.97, 0.96], pale: [1.0, 1.0, 0.99], deep: [0.62, 0.68, 0.56],
                     nectar: [0.66, 0.84, 0.30], backPink: [0.84, 0.88, 0.80], backGreen: [0.50, 0.66, 0.30],
                     budGreen: [0.38, 0.56, 0.22], budTip: [0.92, 0.95, 0.88],
@@ -474,6 +35,7 @@
                },
                tiger: {
                     name: 'Tiger Sunset',
+                    swatch: 'radial-gradient(circle at 35% 35%, #ffd278, #e63b0f)',
                     crimson: [0.94, 0.25, 0.05], pink: [0.99, 0.56, 0.12], pale: [1.0, 0.88, 0.52], deep: [0.22, 0.03, 0.02],
                     nectar: [0.98, 0.88, 0.22], backPink: [0.88, 0.46, 0.22], backGreen: [0.58, 0.66, 0.28],
                     budGreen: [0.38, 0.52, 0.18], budTip: [0.92, 0.54, 0.20],
@@ -482,6 +44,7 @@
                },
                nightshade: {
                     name: 'Nightshade',
+                    swatch: 'radial-gradient(circle at 35% 35%, #e7baff, #54147a)',
                     crimson: [0.46, 0.10, 0.60], pink: [0.76, 0.42, 0.92], pale: [0.95, 0.86, 1.0], deep: [0.15, 0.02, 0.26],
                     nectar: [0.50, 0.90, 0.78], backPink: [0.54, 0.38, 0.70], backGreen: [0.40, 0.60, 0.44],
                     budGreen: [0.24, 0.44, 0.30], budTip: [0.74, 0.56, 0.88],
@@ -489,207 +52,6 @@
                     antherA: [0.32, 0.58, 0.64], antherB: [0.72, 0.94, 0.98], pollen: [0.70, 0.96, 1.0], spore: [0.82, 0.62, 1.0]
                }
           };
-          let C = PALETTES.stargazer;
-
-          const STRIDE_FLOATS = 22;
-          function makeBufBuilder(cap = 16384) {
-               let d = new Float32Array(cap * STRIDE_FLOATS), n = 0;
-               return {
-                    put(p0, p1, p2, c0, c1, v, sf) {
-                         if ((n + 1) * STRIDE_FLOATS > d.length) {
-                              const nd = new Float32Array(d.length * 2);
-                              nd.set(d);
-                              d = nd;
-                         }
-                         const o = n * STRIDE_FLOATS;
-                         d[o] = p0[0]; d[o + 1] = p0[1]; d[o + 2] = p0[2];
-                         d[o + 3] = p1[0]; d[o + 4] = p1[1]; d[o + 5] = p1[2];
-                         d[o + 6] = p2[0]; d[o + 7] = p2[1]; d[o + 8] = p2[2];
-                         d[o + 9] = c0[0]; d[o + 10] = c0[1]; d[o + 11] = c0[2];
-                         d[o + 12] = c1[0]; d[o + 13] = c1[1]; d[o + 14] = c1[2];
-                         d[o + 15] = v[0]; d[o + 16] = v[1]; d[o + 17] = v[2];
-                         d[o + 18] = sf[0]; d[o + 19] = sf[1]; d[o + 20] = sf[2]; d[o + 21] = sf[3];
-                         n++;
-                    },
-                    data() { return d.subarray(0, n * STRIDE_FLOATS); },
-                    count() { return n; }
-               };
-          }
-
-          function frame(center, axis) {
-               const Z = norm(axis);
-               let X = cross([0, 1, 0], Z);
-               if (Math.hypot(...X) < 1e-3) X = [1, 0, 0];
-               X = norm(X);
-               const Y = cross(Z, X);
-               return {
-                    pt: p => [
-                         center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2],
-                         center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2],
-                         center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]
-                    ],
-                    dir: p => [
-                         X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2],
-                         X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2],
-                         X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]
-                    ]
-               };
-          }
-
-          function petalSurface(o) {
-               const N = 140, R = new Float32Array(N + 1), Zt = new Float32Array(N + 1), PH = new Float32Array(N + 1), WD = new Float32Array(N + 1);
-               let r = (o.r0 !== undefined ? o.r0 : 0.03) * o.L, z = 0;
-               for (let i = 0; i <= N; i++) {
-                    const u = i / N, ph = o.phi0 + o.a1 * u + o.a2 * u * u * u;
-                    R[i] = r; Zt[i] = z; PH[i] = ph;
-                    WD[i] = o.W * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.78)), 0.72);
-                    r += Math.sin(ph) * o.L / N;
-                    z += Math.cos(ph) * o.L / N;
-               }
-               const ca = Math.cos(o.az), sa = Math.sin(o.az);
-               const width = u => {
-                    const uc = clamp(u, 0, 1), f = uc * N, i = Math.min(N - 1, f | 0);
-                    return WD[i] + (WD[i + 1] - WD[i]) * (f - i);
-               };
-               function pos(u, v) {
-                    const uc = clamp(u, 0, 1), f = uc * N, i = Math.min(N - 1, f | 0), t = f - i;
-                    const rr = R[i] + (R[i + 1] - R[i]) * t;
-                    const zz = Zt[i] + (Zt[i + 1] - Zt[i]) * t;
-                    const ph = PH[i] + (PH[i + 1] - PH[i]) * t;
-                    const w = WD[i] + (WD[i + 1] - WD[i]) * t;
-                    const nr = -Math.cos(ph), nz = Math.sin(ph);
-                    const tw = o.tw * uc, ct = Math.cos(tw), st = Math.sin(tw);
-                    const off = w * (-o.k * v * v
-                         + o.ruf * Math.sin(uc * o.fr + o.ph + v * 1.3) * v * v * smooth(0.15, 0.6, uc)
-                         + o.ruf * 0.5 * Math.sin(uc * o.fr * 2.3 + o.ph * 2 - v * 2.0) * Math.abs(v) * v * v * uc
-                         - 0.10 * Math.exp(-(v * v) / 0.02));
-                    const sv = v * w;
-                    const sideAmt = sv * ct - off * st, nAmt = sv * st + off * ct;
-                    const rad = rr + nr * nAmt, zloc = zz + nz * nAmt, tang = sideAmt + o.bend * uc * uc * o.L;
-                    return [ca * rad - sa * tang, sa * rad + ca * tang, zloc];
-               }
-               function inner(u) {
-                    const i = Math.round(clamp(u, 0, 1) * N), ph = PH[i];
-                    return [-Math.cos(ph) * ca, -Math.cos(ph) * sa, Math.sin(ph)];
-               }
-               function normalAt(u, v) {
-                    const P = pos(u, v), e = 0.004;
-                    const Pu = pos(u + e, v), Pv = pos(u, v + e);
-                    let nl = norm(cross(
-                         [Pu[0] - P[0], Pu[1] - P[1], Pu[2] - P[2]],
-                         [Pv[0] - P[0], Pv[1] - P[1], Pv[2] - P[2]]
-                    ));
-                    const ni = inner(u);
-                    if (nl[0] * ni[0] + nl[1] * ni[1] + nl[2] * ni[2] < 0) nl = [-nl[0], -nl[1], -nl[2]];
-                    return [P, nl];
-               }
-               return { pos, width, inner, normalAt };
-          }
-
-          let PTS, HAIR, CONN, POLLEN;
-          let surfSamples = [];
-          let antherSamples = [];
-
-          function addPetal(fr0, fr1, fr2, o0, o1, o2, mode, nPts, nHair, delayBase, inner) {
-               const S0 = petalSurface(o0);
-               const S1 = petalSurface(o1);
-               const S2 = petalSurface(o2);
-
-               const spots = [];
-               if (mode !== 'leaf') {
-                    for (let i = 0; i < (mode === 'lily' ? 110 : 40); i++) {
-                         const rad = rnd(0.004, 0.011) * o2.L;
-                         spots.push([0.07 + 0.62 * Math.pow(rand(), 1.25), rnd(-0.8, 0.8), rad * rad]);
-                    }
-               }
-
-               for (let i = 0; i < nPts; i++) {
-                    const u = Math.pow(rand(), 0.85), v = rnd(-1, 1), av = Math.abs(v);
-                    const [P0, nl0] = S0.normalAt(u, v);
-                    const P1 = S1.pos(u, v);
-                    const [P2, nl2] = S2.normalAt(u, v);
-
-                    const W0 = fr0.pt(P0), W1 = fr1.pt(P1), W2 = fr2.pt(P2);
-                    let n0 = fr0.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
-                    let n2 = fr2.dir(nl2);
-                    const front2 = n2[2] > 0;
-                    if (!front2) n2 = [-n2[0], -n2[1], -n2[2]];
-
-                    let c0, c1;
-                    const grain = 0.84 + 0.3 * rand();
-                    const sparkle = rand() < 0.04 ? 1.5 : 1.0;
-
-                    if (mode === 'leaf') {
-                         c1 = mix3(C.leafD, C.leafL, 0.25 + 0.5 * rand() * u);
-                         if (av < 0.06) c1 = mix3(c1, C.leafL, 0.6);
-                         c0 = mix3(c1, C.leafD, 0.35);
-                    } else if (mode === 'wilt') {
-                         c1 = mix3(C.wiltY, C.wiltP, smooth(0.25, 0.9, av) * 0.8 + 0.15 * Math.sin(u * 9 + v * 3));
-                         c1 = mix3(c1, C.pale, smooth(0.86, 1, av) * 0.8);
-                         c0 = mix3(C.budGreen, C.wiltY, smooth(0.25, 0.85, u));
-                    } else {
-                         if (front2) {
-                              c1 = mix3(C.crimson, C.pink, smooth(0.3, 0.85, av));
-                              if (av < 0.12 && u > 0.25) c1 = mix3(c1, C.deep, 0.35 * (1 - av / 0.12));
-                              c1 = mix3(c1, C.pale, Math.max(smooth(0.8, 1.0, av), smooth(0.86, 1, u) * 0.6));
-                              const nect = (1 - smooth(0.12, 0.5, u)) * (1 - smooth(0.08, 0.3 + 0.2 * (1 - u), av));
-                              c1 = mix3(c1, C.nectar, nect);
-                         } else {
-                              c1 = mix3(C.backPink, C.backGreen, (1 - smooth(0.0, 0.35, av)) * 0.75);
-                              c1 = mix3(c1, C.pale, smooth(0.8, 1, av) * 0.7);
-                         }
-                         // Bud surface color: fresh sepal green near base & midrib, blushing pink/cream near edges & tip
-                         const midrib = 1 - smooth(0.0, 0.38, av);
-                         c0 = mix3(C.backPink, C.budGreen, midrib * 0.85 * (1 - 0.55 * smooth(0.4, 1.0, u)));
-                         c0 = mix3(c0, C.budTip, smooth(0.45, 0.96, u) * 0.7);
-                         if (inner) c0 = mix3(c0, C.crimson, 0.35 * smooth(0.2, 0.8, u));
-                    }
-
-                    if (mode !== 'leaf' && (front2 || mode === 'wilt')) {
-                         const w = S2.width(u);
-                         for (let s = 0; s < spots.length; s++) {
-                              const sp = spots[s], du = (u - sp[0]) * o2.L, dv = (v - sp[1]) * w;
-                              if (du * du * 0.5 + dv * dv < sp[2]) {
-                                   c1 = mix3(c1, C.deep, mode === 'lily' ? 0.9 : 0.5);
-                                   break;
-                              }
-                         }
-                    }
-
-                    const diff2 = Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2]);
-                    const sh2 = (0.36 + 0.8 * diff2) * (0.55 + 0.45 * smooth(0, 0.3, u)) * grain * sparkle;
-                    c1 = [Math.min(1, c1[0] * sh2), Math.min(1, c1[1] * sh2), Math.min(1, c1[2] * sh2)];
-
-                    const diff0 = Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2]);
-                    const sh0 = (0.34 + 0.76 * diff0) * (0.55 + 0.45 * smooth(0, 0.3, u)) * grain * (inner ? 0.72 : 1.0);
-                    c0 = [Math.min(1, c0[0] * sh0), Math.min(1, c0[1] * sh0), Math.min(1, c0[2] * sh0)];
-
-                    const ptDelay = delayBase + (mode === 'leaf' ? u * 0.08 : u * 0.06);
-                    const seed = rand();
-                    PTS.put(W0, W1, W2, c0, c1, [0, 0, 0], [seed, 0, ptDelay, u]);
-
-                    if (i % 14 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: ptDelay, u });
-               }
-
-               for (let i = 0; i < nHair; i++) {
-                    const u = 0.06 + 0.94 * Math.pow(rand(), 0.8), v = rand() < 0.5 ? -1 : 1;
-                    const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
-                    const Q2 = S2.pos(Math.min(1.02, u + 0.03 * rnd(-1, 2)), v * 1.3);
-                    let d = norm([Q2[0] - P2[0], Q2[1] - P2[1], Q2[2] - P2[2]]);
-                    d = norm([d[0] + rnd(-0.45, 0.45), d[1] + rnd(-0.45, 0.45), d[2] + rnd(-0.45, 0.45)]);
-                    const len = o2.L * rnd(0.025, 0.075) * (rand() < 0.08 ? 2.2 : 1) * (mode === 'leaf' ? 0.6 : 1);
-                    const W0 = fr0.pt(P0), W1 = fr1.pt(P1), W2 = fr2.pt(P2);
-                    const V = fr2.dir(d).map(x => x * len);
-                    const base1 = mode === 'leaf' ? [0.45, 0.6, 0.3] : mode === 'wilt' ? [0.95, 0.88, 0.6] : mix3(C.pale, C.pink, 0.35);
-                    const tip1 = mode === 'leaf' ? [0.7, 0.8, 0.55] : [1, 0.96, 0.98];
-                    const base0 = mode === 'leaf' ? base1 : mix3(C.budGreen, C.budTip, 0.5);
-                    const tip0 = mode === 'leaf' ? tip1 : C.budTip;
-                    const seed = rand();
-                    const ptDelay = delayBase + u * 0.06;
-                    HAIR.put(W0, W1, W2, base0, base1, V, [seed, 0, ptDelay, u]);
-                    HAIR.put(W0, W1, W2, tip0, tip1, V, [seed, 1, ptDelay, u]);
-               }
-          }
 
           function petalStageOpts(L, az, inner, droop) {
                const L2 = L * rnd(0.9, 1.06);
@@ -700,7 +62,7 @@
                     a1: droop ? rnd(0.30, 0.70) : rnd(0.90, 1.25),
                     a2: droop ? rnd(0.20, 1.20) : rnd(1.20, 2.30),
                     tw: rnd(-1.0, 1.0), bend: rnd(-0.18, 0.18), k: rnd(0.22, 0.40),
-                    ruf: rnd(0.16, 0.30), fr: rnd(16, 26), ph: rnd(0, TAU),
+                    ruf: rnd(0.16, 0.30), fr: rnd(16, 26), ph: rnd(0, TAU)
                };
                const o0 = {
                     L: L2 * (inner ? 0.86 : 0.92),
@@ -711,7 +73,7 @@
                     a2: 0.0,
                     tw: o2.tw * 0.06, bend: o2.bend * 0.08,
                     k: inner ? -0.52 : -0.46,
-                    ruf: 0.015, fr: o2.fr, ph: o2.ph,
+                    ruf: 0.015, fr: o2.fr, ph: o2.ph
                };
                const o1 = {
                     L: L2 * 0.97,
@@ -722,187 +84,256 @@
                     a2: droop ? 0.30 : 0.62,
                     tw: o2.tw * 0.45, bend: o2.bend * 0.45,
                     k: 0.06,
-                    ruf: o2.ruf * 0.45, fr: o2.fr, ph: o2.ph,
+                    ruf: o2.ruf * 0.45, fr: o2.fr, ph: o2.ph
                };
                return [o0, o1, o2];
           }
 
-          function addStamens(fr0, fr1, fr2, L, delayBase) {
-               const base = rnd(0, TAU);
-               for (let i = 0; i < 7; i++) {
-                    const pist = i === 6;
-                    const a = pist ? rnd(0, TAU) : base + i * TAU / 6 + rnd(-0.25, 0.25);
-                    const len2 = L * (pist ? 0.78 : rnd(0.55, 0.68));
-                    const len1 = len2 * 0.82;
-                    const len0 = len2 * 0.56;
-                    const sp2 = pist ? 0.12 : rnd(0.28, 0.42);
-                    const sp1 = sp2 * 0.42;
-                    const sp0 = pist ? 0.015 : 0.045;
-                    const ca = Math.cos(a), sa = Math.sin(a);
-                    const at = (t, sp, ln) => {
-                         const r = sp * ln * t * t, z = ln * t * (1 - 0.15 * t);
-                         return [ca * r, sa * r, z];
+          function buildScene(C) {
+               const PTS = makeBufBuilder(420000);
+               const HAIR = makeBufBuilder(36000);
+               const CONN = makeBufBuilder(14000);
+               const POLLEN = makeBufBuilder(2000);
+               const surfSamples = [];
+               const antherSamples = [];
+
+               function addPetal(fr0, fr1, fr2, o0, o1, o2, mode, nPts, nHair, delayBase, inner) {
+                    const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
+                    const spots = [];
+                    if (mode !== 'leaf') {
+                         for (let i = 0; i < (mode === 'lily' ? 110 : 40); i++) {
+                              const rad = rnd(0.004, 0.011) * o2.L;
+                              spots.push([0.07 + 0.62 * Math.pow(rand(), 1.25), rnd(-0.8, 0.8), rad * rad]);
+                         }
+                    }
+
+                    for (let i = 0; i < nPts; i++) {
+                         const u = Math.pow(rand(), 0.85), v = rnd(-1, 1), av = Math.abs(v);
+                         const [P0, nl0] = S0.normalAt(u, v);
+                         const P1 = S1.pos(u, v);
+                         const [P2, nl2] = S2.normalAt(u, v);
+
+                         const W0 = fr0.pt(P0), W1 = fr1.pt(P1), W2 = fr2.pt(P2);
+                         let n0 = fr0.dir(nl0); if (n0[2] < 0) n0 = [-n0[0], -n0[1], -n0[2]];
+                         let n2 = fr2.dir(nl2);
+                         const front2 = n2[2] > 0;
+                         if (!front2) n2 = [-n2[0], -n2[1], -n2[2]];
+
+                         let c0, c1;
+                         const grain = 0.84 + 0.3 * rand();
+                         const sparkle = rand() < 0.04 ? 1.5 : 1.0;
+
+                         if (mode === 'leaf') {
+                              c1 = mix3(C.leafD, C.leafL, 0.25 + 0.5 * rand() * u);
+                              if (av < 0.06) c1 = mix3(c1, C.leafL, 0.6);
+                              c0 = mix3(c1, C.leafD, 0.35);
+                         } else if (mode === 'wilt') {
+                              c1 = mix3(C.wiltY, C.wiltP, smooth(0.25, 0.9, av) * 0.8 + 0.15 * Math.sin(u * 9 + v * 3));
+                              c1 = mix3(c1, C.pale, smooth(0.86, 1, av) * 0.8);
+                              c0 = mix3(C.budGreen, C.wiltY, smooth(0.25, 0.85, u));
+                         } else {
+                              if (front2) {
+                                   c1 = mix3(C.crimson, C.pink, smooth(0.3, 0.85, av));
+                                   if (av < 0.12 && u > 0.25) c1 = mix3(c1, C.deep, 0.35 * (1 - av / 0.12));
+                                   c1 = mix3(c1, C.pale, Math.max(smooth(0.8, 1.0, av), smooth(0.86, 1, u) * 0.6));
+                                   const nect = (1 - smooth(0.12, 0.5, u)) * (1 - smooth(0.08, 0.3 + 0.2 * (1 - u), av));
+                                   c1 = mix3(c1, C.nectar, nect);
+                              } else {
+                                   c1 = mix3(C.backPink, C.backGreen, (1 - smooth(0.0, 0.35, av)) * 0.75);
+                                   c1 = mix3(c1, C.pale, smooth(0.8, 1, av) * 0.7);
+                              }
+                              const midrib = 1 - smooth(0.0, 0.38, av);
+                              c0 = mix3(C.backPink, C.budGreen, midrib * 0.85 * (1 - 0.55 * smooth(0.4, 1.0, u)));
+                              c0 = mix3(c0, C.budTip, smooth(0.45, 0.96, u) * 0.7);
+                              if (inner) c0 = mix3(c0, C.crimson, 0.35 * smooth(0.2, 0.8, u));
+                         }
+
+                         if (mode !== 'leaf' && (front2 || mode === 'wilt')) {
+                              const w = S2.width(u);
+                              for (let s = 0; s < spots.length; s++) {
+                                   const sp = spots[s], du = (u - sp[0]) * o2.L, dv = (v - sp[1]) * w;
+                                   if (du * du * 0.5 + dv * dv < sp[2]) {
+                                        c1 = mix3(c1, C.deep, mode === 'lily' ? 0.9 : 0.5);
+                                        break;
+                                   }
+                              }
+                         }
+
+                         const diff2 = Math.max(0, n2[0] * LIGHT[0] + n2[1] * LIGHT[1] + n2[2] * LIGHT[2]);
+                         const sh2 = (0.36 + 0.8 * diff2) * (0.55 + 0.45 * smooth(0, 0.3, u)) * grain * sparkle;
+                         c1 = [Math.min(1, c1[0] * sh2), Math.min(1, c1[1] * sh2), Math.min(1, c1[2] * sh2)];
+
+                         const diff0 = Math.max(0, n0[0] * LIGHT[0] + n0[1] * LIGHT[1] + n0[2] * LIGHT[2]);
+                         const sh0 = (0.34 + 0.76 * diff0) * (0.55 + 0.45 * smooth(0, 0.3, u)) * grain * (inner ? 0.72 : 1.0);
+                         c0 = [Math.min(1, c0[0] * sh0), Math.min(1, c0[1] * sh0), Math.min(1, c0[2] * sh0)];
+
+                         const ptDelay = delayBase + (mode === 'leaf' ? u * 0.08 : u * 0.06);
+                         PTS.put(W0, W1, W2, c0, c1, [0, 0, 0], [rand(), 0, ptDelay, u]);
+                         if (i % 14 === 0) surfSamples.push({ p0: W0, p1: W1, p2: W2, delay: ptDelay, u });
+                    }
+
+                    for (let i = 0; i < nHair; i++) {
+                         const u = 0.06 + 0.94 * Math.pow(rand(), 0.8), v = rand() < 0.5 ? -1 : 1;
+                         const P0 = S0.pos(u, v), P1 = S1.pos(u, v), P2 = S2.pos(u, v);
+                         const Q2 = S2.pos(Math.min(1.02, u + 0.03 * rnd(-1, 2)), v * 1.3);
+                         let d = norm([Q2[0] - P2[0], Q2[1] - P2[1], Q2[2] - P2[2]]);
+                         d = norm([d[0] + rnd(-0.45, 0.45), d[1] + rnd(-0.45, 0.45), d[2] + rnd(-0.45, 0.45)]);
+                         const len = o2.L * rnd(0.025, 0.075) * (rand() < 0.08 ? 2.2 : 1) * (mode === 'leaf' ? 0.6 : 1);
+                         const W0 = fr0.pt(P0), W1 = fr1.pt(P1), W2 = fr2.pt(P2);
+                         const V = fr2.dir(d).map(x => x * len);
+                         const base1 = mode === 'leaf' ? [0.45, 0.6, 0.3] : mode === 'wilt' ? [0.95, 0.88, 0.6] : mix3(C.pale, C.pink, 0.35);
+                         const tip1 = mode === 'leaf' ? [0.7, 0.8, 0.55] : [1, 0.96, 0.98];
+                         const base0 = mode === 'leaf' ? base1 : mix3(C.budGreen, C.budTip, 0.5);
+                         const tip0 = mode === 'leaf' ? tip1 : C.budTip;
+                         const seed = rand();
+                         const ptDelay = delayBase + u * 0.06;
+                         HAIR.put(W0, W1, W2, base0, base1, V, [seed, 0, ptDelay, u]);
+                         HAIR.put(W0, W1, W2, tip0, tip1, V, [seed, 1, ptDelay, u]);
+                    }
+               }
+
+               function addStamens(fr0, fr1, fr2, L, delayBase) {
+                    const base = rnd(0, TAU);
+                    for (let i = 0; i < 7; i++) {
+                         const pist = i === 6;
+                         const a = pist ? rnd(0, TAU) : base + i * TAU / 6 + rnd(-0.25, 0.25);
+                         const len2 = L * (pist ? 0.78 : rnd(0.55, 0.68));
+                         const len1 = len2 * 0.82;
+                         const len0 = len2 * 0.56;
+                         const sp2 = pist ? 0.12 : rnd(0.28, 0.42);
+                         const sp1 = sp2 * 0.42;
+                         const sp0 = pist ? 0.015 : 0.045;
+                         const ca = Math.cos(a), sa = Math.sin(a);
+                         const at = (t, sp, ln) => {
+                              const r = sp * ln * t * t, z = ln * t * (1 - 0.15 * t);
+                              return [ca * r, sa * r, z];
+                         };
+                         const dly = delayBase + 0.18 + (pist ? 0.03 : i * 0.012);
+
+                         for (let k = 0; k < 520; k++) {
+                              const t = rand(), j = 0.007 * L;
+                              const jx = rnd(-j, j), jy = rnd(-j, j), jz = rnd(-j, j);
+                              const p0 = at(t, sp0, len0), p1 = at(t, sp1, len1), p2 = at(t, sp2, len2);
+                              const c1 = pist ? [0.72, 0.80, 0.42] : mix3([0.80, 0.86, 0.36], [0.97, 0.80, 0.20], t);
+                              const sh = rnd(0.7, 1.15);
+                              const col1 = c1.map(x => Math.min(1, x * sh));
+                              const col0 = col1.map(x => x * 0.38);
+                              PTS.put(
+                                   fr0.pt([p0[0] + jx * 0.5, p0[1] + jy * 0.5, p0[2] + jz * 0.5]),
+                                   fr1.pt([p1[0] + jx * 0.8, p1[1] + jy * 0.8, p1[2] + jz * 0.8]),
+                                   fr2.pt([p2[0] + jx, p2[1] + jy, p2[2] + jz]),
+                                   col0, col1, [0, 0, 0], [rand(), 0, dly + t * 0.04, t]
+                              );
+                         }
+
+                         const tip0 = at(1, sp0, len0), tip1 = at(1, sp1, len1), tip2 = at(1, sp2, len2);
+                         const t0 = at(0.96, sp2, len2);
+                         const ax = norm([tip2[0] - t0[0], tip2[1] - t0[1], tip2[2] - t0[2]]);
+                         const side = norm(cross(ax, [ca, sa, 0.3]));
+                         const o2 = cross(pist ? ax : side, pist ? side : ax);
+                         const along = pist ? ax : side;
+                         const orthoB = pist ? side : ax;
+
+                         for (let k = 0; k < (pist ? 160 : 420); k++) {
+                              const s = rnd(-1, 1), th = rnd(0, TAU);
+                              const rr = (pist ? 0.022 : 0.02) * L * Math.sqrt(1 - s * s);
+                              const hl = (pist ? 0.02 : 0.075) * L;
+                              const dp = [0, 1, 2].map(q => along[q] * s * hl + (o2[q] * Math.cos(th) + orthoB[q] * Math.sin(th)) * rr);
+                              const p0 = [tip0[0] + dp[0] * 0.55, tip0[1] + dp[1] * 0.55, tip0[2] + dp[2] * 0.55];
+                              const p1 = [tip1[0] + dp[0] * 0.82, tip1[1] + dp[1] * 0.82, tip1[2] + dp[2] * 0.82];
+                              const p2 = [tip2[0] + dp[0], tip2[1] + dp[1], tip2[2] + dp[2]];
+                              const col1 = pist ? [0.45, 0.50, 0.22] : mix3(C.antherA, C.antherB, rand());
+                              const col0 = col1.map(x => x * 0.35);
+                              PTS.put(fr0.pt(p0), fr1.pt(p1), fr2.pt(p2), col0, col1, [0, 0, 0], [rand(), 0, dly + 0.03, 1.0]);
+                         }
+
+                         if (!pist) antherSamples.push({ p: fr2.pt(tip2), delay: dly + 0.05 });
+                    }
+               }
+
+               function addLily(f, opts = {}) {
+                    const droop = !!opts.wilt;
+                    const n = opts.n || 15000;
+                    const delay = opts.delay || 0.05;
+                    const fr0 = frame(f.c0 || f.c, f.a0 || f.a);
+                    const fr1 = frame(f.c1 || f.c, f.a1 || f.a);
+                    const fr2 = frame(f.c, f.a);
+                    const base = rnd(0, TAU);
+
+                    for (let k = 0; k < 2; k++) {
+                         for (let i = 0; i < 3; i++) {
+                              const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-0.12, 0.12);
+                              const [o0, o1, o2] = petalStageOpts(f.L, az, k === 1, droop);
+                              const petalDelay = delay + (k ? 0.09 : 0.0) + i * 0.022;
+                              addPetal(fr0, fr1, fr2, o0, o1, o2, droop ? 'wilt' : 'lily', k ? n : (n * 0.8) | 0, droop ? 400 : 700, petalDelay, k === 1);
+                         }
+                    }
+                    if (!droop) addStamens(fr0, fr1, fr2, f.L, delay);
+               }
+
+               function addLeaf(origin, axis, az, L) {
+                    const fr2 = frame(origin, axis);
+                    const fr0 = frame([origin[0] * 0.94, origin[1] - 0.04, origin[2]], [axis[0] * 0.72, axis[1] + 0.28, axis[2] * 0.85]);
+                    const fr1 = frame([origin[0] * 0.97, origin[1] - 0.02, origin[2]], [axis[0] * 0.86, axis[1] + 0.14, axis[2] * 0.92]);
+                    const base = {
+                         L, W: L * 0.13, az, r0: 0.03,
+                         phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5),
+                         tw: rnd(-0.5, 0.5), bend: rnd(-0.1, 0.1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU)
                     };
-                    const dly = delayBase + 0.18 + (pist ? 0.03 : i * 0.012);
+                    const o0 = { ...base, L: L * 0.84, phi0: base.phi0 * 0.65, a1: base.a1 * 0.5 };
+                    const o1 = { ...base, L: L * 0.94, phi0: base.phi0 * 0.85, a1: base.a1 * 0.75 };
+                    addPetal(fr0, fr1, fr2, o0, o1, base, 'leaf', 6500, 160, 0.0, false);
+               }
 
-                    for (let k = 0; k < 520; k++) {
-                         const t = rand(), j = 0.007 * L;
-                         const jx = rnd(-j, j), jy = rnd(-j, j), jz = rnd(-j, j);
-                         const p0 = at(t, sp0, len0), p1 = at(t, sp1, len1), p2 = at(t, sp2, len2);
-                         const c1 = pist ? [0.72, 0.80, 0.42] : mix3([0.80, 0.86, 0.36], [0.97, 0.80, 0.20], t);
-                         const sh = rnd(0.7, 1.15);
+               function addBud(b, delay) {
+                    const fr0 = frame(b.c0, b.a0);
+                    const fr1 = frame(b.c1, b.a1);
+                    const fr2 = frame(b.c, b.a);
+                    for (let i = 0; i < 9000; i++) {
+                         const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
+                         const rBase = 0.17 * b.L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
+                         const loc2 = [rBase * Math.cos(th), rBase * Math.sin(th), s * b.L];
+                         const loc1 = [rBase * 0.88 * Math.cos(th), rBase * 0.88 * Math.sin(th), s * b.L * 0.93];
+                         const loc0 = [rBase * 0.76 * Math.cos(th), rBase * 0.76 * Math.sin(th), s * b.L * 0.86];
+                         const p0 = fr0.pt(loc0), p1 = fr1.pt(loc1), p2 = fr2.pt(loc2);
+                         let n = fr2.dir(norm([Math.cos(th), Math.sin(th), 0.25 - s * 0.5]));
+                         if (n[2] < 0) n = n.map(x => -x);
+                         let c1 = mix3(C.budGreen, [0.88, 0.84, 0.30], smooth(0.05, 0.55, s));
+                         c1 = mix3(c1, C.budTip, smooth(0.62, 0.98, s) * 0.45);
+                         if (rib < -0.75) c1 = mix3(c1, [0.30, 0.40, 0.10], 0.6);
+                         const sh = (0.3 + 0.8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(0.85, 1.15);
                          const col1 = c1.map(x => Math.min(1, x * sh));
-                         const col0 = col1.map(x => x * 0.38);
-                         PTS.put(
-                              fr0.pt([p0[0] + jx * 0.5, p0[1] + jy * 0.5, p0[2] + jz * 0.5]),
-                              fr1.pt([p1[0] + jx * 0.8, p1[1] + jy * 0.8, p1[2] + jz * 0.8]),
-                              fr2.pt([p2[0] + jx, p2[1] + jy, p2[2] + jz]),
-                              col0, col1, [0, 0, 0], [rand(), 0, dly + t * 0.04, t]
-                         );
-                    }
-
-                    const tip0 = at(1, sp0, len0), tip1 = at(1, sp1, len1), tip2 = at(1, sp2, len2);
-                    const t0 = at(0.96, sp2, len2);
-                    const ax = norm([tip2[0] - t0[0], tip2[1] - t0[1], tip2[2] - t0[2]]);
-                    const side = norm(cross(ax, [ca, sa, 0.3]));
-                    const o2 = cross(pist ? ax : side, pist ? side : ax);
-                    const along = pist ? ax : side;
-                    const orthoB = pist ? side : ax;
-
-                    for (let k = 0; k < (pist ? 160 : 420); k++) {
-                         const s = rnd(-1, 1), th = rnd(0, TAU);
-                         const rr = (pist ? 0.022 : 0.02) * L * Math.sqrt(1 - s * s);
-                         const hl = (pist ? 0.02 : 0.075) * L;
-                         const dp = [0, 1, 2].map(q => along[q] * s * hl + (o2[q] * Math.cos(th) + orthoB[q] * Math.sin(th)) * rr);
-                         const p0 = [tip0[0] + dp[0] * 0.55, tip0[1] + dp[1] * 0.55, tip0[2] + dp[2] * 0.55];
-                         const p1 = [tip1[0] + dp[0] * 0.82, tip1[1] + dp[1] * 0.82, tip1[2] + dp[2] * 0.82];
-                         const p2 = [tip2[0] + dp[0], tip2[1] + dp[1], tip2[2] + dp[2]];
-                         const col1 = pist ? [0.45, 0.50, 0.22] : mix3(C.antherA, C.antherB, rand());
-                         const col0 = col1.map(x => x * 0.35);
-                         PTS.put(fr0.pt(p0), fr1.pt(p1), fr2.pt(p2), col0, col1, [0, 0, 0], [rand(), 0, dly + 0.03, 1.0]);
-                    }
-
-                    if (!pist) {
-                         antherSamples.push({ p: fr2.pt(tip2), delay: dly + 0.05 });
+                         const col0 = col1.map((x, idx) => x * (idx === 1 ? 0.85 : 0.72));
+                         PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand(), 0, delay, s]);
+                         if (i % 14 === 0) surfSamples.push({ p0, p1, p2, delay, u: s });
+                         if (i % 22 === 0) {
+                              const d = fr2.dir(norm([Math.cos(th) + rnd(-0.4, 0.4), Math.sin(th) + rnd(-0.4, 0.4), rnd(-0.3, 0.5)])).map(x => x * b.L * rnd(0.02, 0.05));
+                              const hs = rand();
+                              HAIR.put(p0, p1, p2, [0.8, 0.85, 0.45], [0.9, 0.88, 0.5], d, [hs, 0, delay, s]);
+                              HAIR.put(p0, p1, p2, [0.9, 0.95, 0.75], [1, 1, 0.85], d, [hs, 1, delay, s]);
+                         }
                     }
                }
-          }
 
-          function addLily(f, opts = {}) {
-               const droop = !!opts.wilt;
-               const n = opts.n || 15000;
-               const delay = opts.delay || 0.05;
-               const fr0 = frame(f.c0 || f.c, f.a0 || f.a);
-               const fr1 = frame(f.c1 || f.c, f.a1 || f.a);
-               const fr2 = frame(f.c, f.a);
-               const base = rnd(0, TAU);
-
-               for (let k = 0; k < 2; k++) {
-                    for (let i = 0; i < 3; i++) {
-                         const az = base + i * TAU / 3 + (k ? TAU / 6 : 0) + rnd(-0.12, 0.12);
-                         const [o0, o1, o2] = petalStageOpts(f.L, az, k === 1, droop);
-                         const petalDelay = delay + (k ? 0.09 : 0.0) + i * 0.022;
-                         addPetal(fr0, fr1, fr2, o0, o1, o2, droop ? 'wilt' : 'lily', k ? n : (n * 0.8) | 0, droop ? 400 : 700, petalDelay, k === 1);
+               function addStem(a0, a1, a2, ctrl0, ctrl1, ctrl2, b, rad) {
+                    const bez = (pA, pC, pB, t) => {
+                         const m = 1 - t;
+                         return [0, 1, 2].map(q => m * m * pA[q] + 2 * m * t * pC[q] + t * t * pB[q]);
+                    };
+                    for (let i = 0; i < 4200; i++) {
+                         const t = rand(), th = rnd(0, TAU);
+                         const c0 = bez(a0, ctrl0, b, t), c1 = bez(a1, ctrl1, b, t), c2 = bez(a2, ctrl2, b, t);
+                         const n = [Math.cos(th), 0, Math.sin(th)];
+                         const p0 = [c0[0] + n[0] * rad, c0[1], c0[2] + n[2] * rad];
+                         const p1 = [c1[0] + n[0] * rad, c1[1], c1[2] + n[2] * rad];
+                         const p2 = [c2[0] + n[0] * rad, c2[1], c2[2] + n[2] * rad];
+                         const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
+                         const col1 = [0.22 * sh, 0.42 * sh, 0.13 * sh];
+                         const col0 = [0.16 * sh, 0.33 * sh, 0.10 * sh];
+                         PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand(), 0, 0.0, 1.0 - t]);
+                         if (i % 40 === 0) surfSamples.push({ p0, p1, p2, delay: 0.0, u: 1.0 - t });
                     }
                }
-               if (!droop) addStamens(fr0, fr1, fr2, f.L, delay);
-          }
-
-          function addLeaf(origin, axis, az, L) {
-               const fr2 = frame(origin, axis);
-               const fr0 = frame([origin[0] * 0.94, origin[1] - 0.04, origin[2]], [axis[0] * 0.72, axis[1] + 0.28, axis[2] * 0.85]);
-               const fr1 = frame([origin[0] * 0.97, origin[1] - 0.02, origin[2]], [axis[0] * 0.86, axis[1] + 0.14, axis[2] * 0.92]);
-               const base = {
-                    L, W: L * 0.13, az, r0: 0.03,
-                    phi0: rnd(0.9, 1.3), a1: rnd(0.2, 0.6), a2: rnd(0, 0.5),
-                    tw: rnd(-0.5, 0.5), bend: rnd(-0.1, 0.1), k: 0.5, ruf: 0.05, fr: 9, ph: rnd(0, TAU)
-               };
-               const o0 = { ...base, L: L * 0.84, phi0: base.phi0 * 0.65, a1: base.a1 * 0.5 };
-               const o1 = { ...base, L: L * 0.94, phi0: base.phi0 * 0.85, a1: base.a1 * 0.75 };
-               addPetal(fr0, fr1, fr2, o0, o1, base, 'leaf', 6500, 160, 0.0, false);
-          }
-
-          function addBud(b, delay) {
-               const fr0 = frame(b.c0, b.a0);
-               const fr1 = frame(b.c1, b.a1);
-               const fr2 = frame(b.c, b.a);
-               for (let i = 0; i < 9000; i++) {
-                    const s = rand(), th = rnd(0, TAU), rib = Math.cos(3 * th);
-                    const rBase = 0.17 * b.L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.8) * (1 + 0.1 * rib);
-                    const loc2 = [rBase * Math.cos(th), rBase * Math.sin(th), s * b.L];
-                    const loc1 = [rBase * 0.88 * Math.cos(th), rBase * 0.88 * Math.sin(th), s * b.L * 0.93];
-                    const loc0 = [rBase * 0.76 * Math.cos(th), rBase * 0.76 * Math.sin(th), s * b.L * 0.86];
-                    const p0 = fr0.pt(loc0), p1 = fr1.pt(loc1), p2 = fr2.pt(loc2);
-                    let n = fr2.dir(norm([Math.cos(th), Math.sin(th), 0.25 - s * 0.5]));
-                    if (n[2] < 0) n = n.map(x => -x);
-                    let c1 = mix3(C.budGreen, [0.88, 0.84, 0.30], smooth(0.05, 0.55, s));
-                    c1 = mix3(c1, C.budTip, smooth(0.62, 0.98, s) * 0.45);
-                    if (rib < -0.75) c1 = mix3(c1, [0.30, 0.40, 0.10], 0.6);
-                    const sh = (0.3 + 0.8 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(0.85, 1.15);
-                    const col1 = c1.map(x => Math.min(1, x * sh));
-                    const col0 = col1.map((x, idx) => x * (idx === 1 ? 0.85 : 0.72));
-                    const seed = rand();
-                    PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [seed, 0, delay, s]);
-                    if (i % 14 === 0) surfSamples.push({ p0, p1, p2, delay, u: s });
-                    if (i % 22 === 0) {
-                         const d = fr2.dir(norm([Math.cos(th) + rnd(-0.4, 0.4), Math.sin(th) + rnd(-0.4, 0.4), rnd(-0.3, 0.5)])).map(x => x * b.L * rnd(0.02, 0.05));
-                         const hs = rand();
-                         HAIR.put(p0, p1, p2, [0.8, 0.85, 0.45], [0.9, 0.88, 0.5], d, [hs, 0, delay, s]);
-                         HAIR.put(p0, p1, p2, [0.9, 0.95, 0.75], [1, 1, 0.85], d, [hs, 1, delay, s]);
-                    }
-               }
-          }
-
-          function addStem(a0, a1, a2, ctrl0, ctrl1, ctrl2, b, rad) {
-               const bez = (pA, pC, pB, t) => {
-                    const m = 1 - t;
-                    return [0, 1, 2].map(q => m * m * pA[q] + 2 * m * t * pC[q] + t * t * pB[q]);
-               };
-               for (let i = 0; i < 4200; i++) {
-                    const t = rand(), th = rnd(0, TAU);
-                    const c0 = bez(a0, ctrl0, b, t), c1 = bez(a1, ctrl1, b, t), c2 = bez(a2, ctrl2, b, t);
-                    const n = [Math.cos(th), 0, Math.sin(th)];
-                    const p0 = [c0[0] + n[0] * rad, c0[1], c0[2] + n[2] * rad];
-                    const p1 = [c1[0] + n[0] * rad, c1[1], c1[2] + n[2] * rad];
-                    const p2 = [c2[0] + n[0] * rad, c2[1], c2[2] + n[2] * rad];
-                    const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
-                    const col1 = [0.22 * sh, 0.42 * sh, 0.13 * sh];
-                    const col0 = [0.16 * sh, 0.33 * sh, 0.10 * sh];
-                    PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand(), 0, 0.0, 1.0 - t]);
-                    if (i % 40 === 0) surfSamples.push({ p0, p1, p2, delay: 0.0, u: 1.0 - t });
-               }
-          }
-
-          function addPollenAndSpores() {
-               // Anther pollen motes emitted once each lily opens
-               for (const ant of antherSamples) {
-                    for (let i = 0; i < 55; i++) {
-                         const j = 0.04;
-                         const p0 = [ant.p[0] + rnd(-j, j), ant.p[1] + rnd(-j, j), ant.p[2] + rnd(-j, j)];
-                         const drift = [rnd(-0.35, 0.35), rnd(0.25, 0.85), rnd(-0.25, 0.35)];
-                         const sway = [rnd(0.04, 0.16), rnd(0.02, 0.08), rnd(0.04, 0.16)];
-                         const col = mix3(C.pollen, [1, 0.96, 0.82], rand() * 0.4);
-                         POLLEN.put(p0, drift, sway, col, col, [0, 0, 0], [rand(), 0, ant.delay, -1.0]);
-                    }
-               }
-               // Ambient twilight motes gently floating in depth
-               for (let i = 0; i < 420; i++) {
-                    const p0 = [rnd(-2.2, 2.2), rnd(-2.2, 1.8), rnd(-1.4, 1.2)];
-                    const drift = [rnd(-0.18, 0.18), rnd(0.18, 0.55), rnd(-0.12, 0.12)];
-                    const sway = [rnd(0.05, 0.2), rnd(0.02, 0.1), rnd(0.05, 0.2)];
-                    const col = mix3(C.spore, C.pollen, rand() * 0.5);
-                    POLLEN.put(p0, drift, sway, col, col, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
-               }
-          }
-
-          function buildScene() {
-               resetSeed(20261110);
-               PTS = makeBufBuilder(420000);
-               HAIR = makeBufBuilder(36000);
-               CONN = makeBufBuilder(14000);
-               POLLEN = makeBufBuilder(2000);
-               surfSamples = [];
-               antherSamples = [];
 
                const root = [0.12, -2.5, -0.35];
                const F = [
@@ -976,597 +407,37 @@
                     made++;
                }
 
-               addPollenAndSpores();
-          }
-
-          const VS = `
-attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
-attribute vec4 aSF;
-uniform mat3 uR;
-uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uPtsKeep, uLineKeep, uMotion;
-uniform vec2 uMouseNDC, uMouseVel;
-varying vec4 vC;
-varying float vMode;
-
-vec3 flow(vec3 p, float t){
-  return vec3(
-    sin(p.y * 1.9 + t * 0.55) + 0.6 * sin(p.z * 3.1 + p.x * 1.3 + t * 0.37),
-    sin(p.x * 2.2 + t * 0.47 + 1.7) + 0.6 * sin(p.z * 2.7 - t * 0.41 + p.y * 0.9),
-    sin(p.x * 2.9 + p.y * 1.1 + t * 0.43) + 0.6 * sin(p.y * 2.5 - t * 0.52)
-  );
-}
-
-vec3 bloomPos(vec3 p0, vec3 p1, vec3 p2, float b){
-  vec3 ctrl = 2.0 * p1 - 0.5 * (p0 + p2);
-  float inv = 1.0 - b;
-  return inv * inv * p0 + 2.0 * inv * b * ctrl + b * b * p2;
-}
-
-void main(){
-  float s = aSF.x;
-  float tip = aSF.y;
-  float delay = aSF.z;
-  float uCoord = aSF.w;
-
-  if (uCoord < -0.5) {
-    if (s > uPtsKeep) {
-      gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
-      gl_PointSize = 0.0;
-      vC = vec4(0.0);
-      vMode = 2.0;
-      return;
-    }
-    // Floating pollen & twilight motes
-    float isAmbient = step(uCoord, -1.5);
-    float vis = mix(smoothstep(delay, delay + 0.18, uBloom), 1.0, isAmbient);
-    if (vis < 0.005) {
-      gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
-      gl_PointSize = 0.0;
-      vC = vec4(0.0);
-      vMode = 2.0;
-      return;
-    }
-    float life = fract(uT * mix(0.06, 0.032, isAmbient) * uMotion + s * 13.7);
-    vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 24.0);
-    p += 0.08 * uMotion * flow(p * 1.3, uT * 0.9);
-    vec3 q = uR * p;
-    float w = 6.0 - q.z;
-    vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom) / w;
-    float md = length(sp - uMouseNDC);
-    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 12.0) * 0.22 * uMotion;
-    w = 6.0 - q.z;
-    gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
-    float fade = sin(life * 3.14159);
-    gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * mix(1.4, 2.2, isAmbient) * (0.65 + 0.55 * s);
-    vC = vec4(aCol1 * (1.0 + 0.35 * uPulse), uAlpha * vis * fade * mix(0.92, 0.45, isAmbient));
-    vMode = 2.0;
-    return;
-  }
-
-  if (s > uPtsKeep && uAlpha >= 0.99) {
-    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
-    gl_PointSize = 0.0;
-    vC = vec4(0.0);
-    vMode = 1.0;
-    return;
-  }
-  if (s > uLineKeep && uAlpha < 0.99) {
-    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
-    gl_PointSize = 0.0;
-    vC = vec4(0.0);
-    vMode = 1.0;
-    return;
-  }
-
-  float raw = clamp((uBloom - delay) / 0.38, 0.0, 1.0);
-  float bS = raw * raw * (3.0 - 2.0 * raw);
-  float b = mix(bS, 1.0 - pow(1.0 - raw, 2.3), 0.32);
-  b += 0.014 * uMotion * sin(raw * 9.42477) * sin(raw * 3.14159);
-  b = clamp(b, 0.0, 1.02);
-
-  vec3 p = bloomPos(aPos0, aPos1, aPos2, b);
-  float breathScale = (0.65 + 0.35 * b) * uMotion;
-  p += 0.045 * breathScale * flow(p, uT);
-  p += 0.012 * breathScale * flow(p * 3.7 + 4.0, uT * 1.9);
-  p += 0.0035 * uMotion * vec3(sin(uT * 2.3 + s * 90.0), cos(uT * 2.9 + s * 70.0), sin(uT * 1.7 + s * 50.0));
-
-  float hairScale = 0.22 + 0.78 * smoothstep(0.10, 0.92, b);
-  vec3 hv = aVec * uHair * hairScale * (0.7 + 0.5 * uMotion * sin(uT * 1.4 + s * 40.0));
-  hv += length(aVec) * 0.4 * hairScale * uMotion * vec3(sin(uT * 2.1 + s * 61.0), cos(uT * 1.7 + s * 47.0), sin(uT * 1.3 + s * 29.0));
-  p += tip * hv;
-
-  vec3 q = uR * p;
-  float w = 6.0 - q.z;
-  vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom) / w;
-  float md = length(sp - uMouseNDC);
-  float breeze = exp(-md * md * 18.0);
-  q += vec3(uMouseVel.x, -uMouseVel.y, -0.35) * breeze * (0.06 + 0.14 * tip) * (0.4 + 0.6 * b);
-  if (uPulse > 0.001) {
-    float wave = sin(length(p) * 5.0 - (1.0 - uPulse) * 14.0);
-    q += normalize(q + vec3(0.001)) * uPulse * 0.03 * wave;
-  }
-
-  w = 6.0 - q.z;
-  gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
-  gl_PointSize = uPs * (6.0 / w) * mix(1.0, sqrt(uZoom), 0.7);
-
-  float colReveal = smoothstep(0.08, 0.85, b);
-  vec3 col = mix(aCol0, aCol1, colReveal);
-  float openingGlow = sin(raw * 3.14159) * 0.22;
-  float pulseGlow = uPulse * 0.25 * (0.5 + 0.5 * sin(uCoord * 6.0 + s * 10.0));
-  col = min(vec3(1.0), col * (1.0 + openingGlow + pulseGlow));
-
-  vC = vec4(col, uAlpha * (1.0 - 0.45 * tip));
-  vMode = 1.0;
-}`;
-
-          const FS_PTS = `
-precision mediump float;
-varying vec4 vC;
-varying float vMode;
-void main(){
-  vec2 uv = gl_PointCoord - 0.5;
-  float r2 = dot(uv, uv);
-  if (vMode > 1.5) {
-    float g = exp(-r2 * 14.0) * smoothstep(0.25, 0.02, r2);
-    if (g < 0.01) discard;
-    gl_FragColor = vec4(vC.rgb, vC.a * g);
-  } else {
-    if (r2 > 0.27) discard;
-    gl_FragColor = vC;
-  }
-}`;
-
-          const FS_LINE = `
-precision mediump float;
-varying vec4 vC;
-varying float vMode;
-void main(){
-  gl_FragColor = vC;
-}`;
-
-          function sh(type, src) {
-               const s = gl.createShader(type);
-               gl.shaderSource(s, src);
-               gl.compileShader(s);
-               if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-               return s;
-          }
-          function makeProg(fsSrc) {
-               const p = gl.createProgram();
-               const vs = sh(gl.VERTEX_SHADER, VS);
-               const fs = sh(gl.FRAGMENT_SHADER, fsSrc);
-               gl.attachShader(p, vs);
-               gl.attachShader(p, fs);
-               gl.linkProgram(p);
-               gl.deleteShader(vs);
-               gl.deleteShader(fs);
-               if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-               const loc = {};
-               for (const n of ['aPos0', 'aPos1', 'aPos2', 'aCol0', 'aCol1', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(p, n);
-               const U = {};
-               for (const n of ['uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom', 'uPulse', 'uPtsKeep', 'uLineKeep', 'uMotion', 'uMouseNDC', 'uMouseVel']) U[n] = gl.getUniformLocation(p, n);
-               return { p, loc, U };
-          }
-
-          let progPts = null, progLine = null, B = null;
-          function uploadBuf(builder) {
-               const b = gl.createBuffer();
-               gl.bindBuffer(gl.ARRAY_BUFFER, b);
-               gl.bufferData(gl.ARRAY_BUFFER, builder.data(), gl.STATIC_DRAW);
-               return { b, n: builder.count() };
-          }
-          function deleteBuffers() {
-               if (!B) return;
-               gl.deleteBuffer(B.pts.b);
-               gl.deleteBuffer(B.hair.b);
-               gl.deleteBuffer(B.conn.b);
-               gl.deleteBuffer(B.pollen.b);
-               B = null;
-          }
-          function rebuildBuffers() {
-               deleteBuffers();
-               buildScene();
-               B = {
-                    pts: uploadBuf(PTS),
-                    hair: uploadBuf(HAIR),
-                    conn: uploadBuf(CONN),
-                    pollen: uploadBuf(POLLEN)
-               };
-          }
-          function initGPU() {
-               progPts = makeProg(FS_PTS);
-               progLine = makeProg(FS_LINE);
-               rebuildBuffers();
-          }
-          initGPU();
-
-          const QUAL_CAPS = {
-               low: { dpr: 1.0, pts: 0.40, line: 0.30 },
-               medium: { dpr: 1.5, pts: 0.70, line: 0.60 },
-               ultra: { dpr: 2.0, pts: 1.0, line: 1.0 }
-          };
-          let qKey = 'ultra';
-          try {
-               const saved = JSON.parse(localStorage.getItem('nh_prefs_v1') || 'null');
-               if (saved && QUAL_CAPS[saved.quality]) qKey = saved.quality;
-               else if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || innerWidth <= 480) qKey = 'medium';
-          } catch (_) {
-               if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || innerWidth <= 480) qKey = 'medium';
-          }
-          const qCap = QUAL_CAPS[qKey];
-          const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const sigOpt = ac ? { signal: ac.signal } : false;
-          const reduceQuery = typeof window.matchMedia === 'function'
-               ? window.matchMedia('(prefers-reduced-motion: reduce)')
-               : { matches: false };
-          let reducedMotion = Boolean(reduceQuery.matches);
-
-          function bind(o, loc) {
-               gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
-               const S = STRIDE_FLOATS * 4;
-               const bindAttr = (name, size, off) => {
-                    if (loc[name] < 0) return;
-                    gl.enableVertexAttribArray(loc[name]);
-                    gl.vertexAttribPointer(loc[name], size, gl.FLOAT, false, S, off);
-               };
-               bindAttr('aPos0', 3, 0);
-               bindAttr('aPos1', 3, 12);
-               bindAttr('aPos2', 3, 24);
-               bindAttr('aCol0', 3, 36);
-               bindAttr('aCol1', 3, 48);
-               bindAttr('aVec', 3, 60);
-               bindAttr('aSF', 4, 72);
-          }
-
-          let W, H, DPR;
-          function resize() {
-               DPR = Math.min(window.devicePixelRatio || 1, qCap.dpr);
-               W = innerWidth; H = innerHeight;
-               cv.width = Math.max(1, Math.round(W * DPR));
-               cv.height = Math.max(1, Math.round(H * DPR));
-               gl.viewport(0, 0, cv.width, cv.height);
-          }
-          addEventListener('resize', resize, sigOpt);
-          resize();
-
-          // Interaction & Bloom state
-          const mouse = { x: 0, y: 0, tx: 0, ty: 0, ndcX: 0, ndcY: 0, vx: 0, vy: 0 };
-          const orbit = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, dragging: false, lx: 0, ly: 0, downX: 0, downY: 0 };
-          let zoom = 1.0, tZoom = 1.0;
-          let paused = false, scrubbing = false, contextLost = false, rafId = 0;
-          let t = 0, bloom = reducedMotion ? 1.0 : 0.0, bloomDuration = 6.2, pulse = 0;
-          let last = performance.now();
-
-          const bloomRange = document.getElementById('bloomRange');
-          const stageLabel = document.getElementById('stageLabel');
-          const statusText = document.getElementById('statusText');
-          const pauseBtn = document.getElementById('pauseBtn');
-          const rebloomBtn = document.getElementById('rebloomBtn');
-          const snapBtn = document.getElementById('snapBtn');
-          const toast = document.getElementById('toast');
-          const hud = document.getElementById('hud');
-          if (location.search.includes('embed=1')) document.body.classList.add('embed-mode');
-          const dock = document.getElementById('dock');
-
-          let toastTimer = null;
-          function notify(msg) {
-               toast.textContent = msg;
-               toast.classList.add('visible');
-               clearTimeout(toastTimer);
-               toastTimer = setTimeout(() => toast.classList.remove('visible'), 2100);
-          }
-
-          let idleTimer = null;
-          function wakeDock() {
-               dock.classList.add('active');
-               clearTimeout(idleTimer);
-               idleTimer = setTimeout(() => dock.classList.remove('active'), 3800);
-          }
-          wakeDock();
-
-          function triggerBloom() {
-               bloom = 0;
-               pulse = 0;
-               if (paused) {
-                    paused = false;
-                    pauseBtn.textContent = 'Pause';
-                    pauseBtn.setAttribute('aria-pressed', 'false');
-               }
-               wakeDock();
-               notify('Blooming Lilium');
-          }
-
-          const pointers = new Map();
-          let pinchDist = 0, wasPinching = false;
-
-          cv.addEventListener('pointerdown', e => {
-               pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-               try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-               if (pointers.size === 2) {
-                    const pts = [...pointers.values()];
-                    pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                    wasPinching = true;
-                    orbit.dragging = false;
-               } else if (pointers.size === 1) {
-                    wasPinching = false;
-                    orbit.dragging = true;
-                    orbit.lx = orbit.downX = e.clientX;
-                    orbit.ly = orbit.downY = e.clientY;
-               }
-          });
-          cv.addEventListener('pointermove', e => {
-               if (pointers.has(e.pointerId)) {
-                    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-               }
-               if (pointers.size === 2) {
-                    const pts = [...pointers.values()];
-                    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-                    if (pinchDist > 4 && d > 4) {
-                         tZoom = clamp(tZoom * (d / pinchDist), 0.7, 2.2);
-                    }
-                    pinchDist = d;
-                    return;
-               }
-               const nx = (e.clientX / W) * 2 - 1;
-               const ny = (e.clientY / H) * 2 - 1;
-               mouse.vx = clamp(mouse.vx + (nx - mouse.tx) * 2.8, -1.5, 1.5);
-               mouse.vy = clamp(mouse.vy + (ny - mouse.ty) * 2.8, -1.5, 1.5);
-               mouse.tx = nx;
-               mouse.ty = ny;
-               mouse.ndcX = nx;
-               mouse.ndcY = -ny;
-               if (orbit.dragging) {
-                    orbit.tYaw = clamp(orbit.tYaw + (e.clientX - orbit.lx) * 0.0055, -1.4, 1.4);
-                    orbit.tPitch = clamp(orbit.tPitch + (e.clientY - orbit.ly) * 0.0045, -0.9, 0.9);
-                    orbit.lx = e.clientX;
-                    orbit.ly = e.clientY;
-               }
-          });
-          const endPointer = e => {
-               pointers.delete(e.pointerId);
-               if (pointers.size < 2) pinchDist = 0;
-               if (!orbit.dragging) return;
-               orbit.dragging = false;
-               if (!wasPinching && Math.hypot(e.clientX - orbit.downX, e.clientY - orbit.downY) < 6) {
-                    pulse = 1.0;
-               }
-          };
-          cv.addEventListener('pointerup', endPointer, sigOpt);
-          cv.addEventListener('pointercancel', endPointer, sigOpt);
-          cv.addEventListener('wheel', e => {
-               e.preventDefault();
-               tZoom = clamp(tZoom * Math.exp(-e.deltaY * 0.0008), 0.7, 2.2);
-               wakeDock();
-          }, ac ? { passive: false, signal: ac.signal } : { passive: false });
-          cv.addEventListener('dblclick', () => {
-               orbit.tYaw = 0;
-               orbit.tPitch = 0;
-               tZoom = 1.0;
-               pulse = 1.0;
-               wakeDock();
-               notify('Camera reset');
-          }, sigOpt);
-
-          rebloomBtn.addEventListener('click', triggerBloom);
-          pauseBtn.addEventListener('click', () => {
-               paused = !paused;
-               pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-               pauseBtn.setAttribute('aria-pressed', String(paused));
-               wakeDock();
-               notify(paused ? 'Paused' : 'Resumed');
-          });
-          bloomRange.addEventListener('input', () => {
-               scrubbing = true;
-               bloom = Number(bloomRange.value) / 1000;
-               wakeDock();
-          });
-          bloomRange.addEventListener('change', () => { scrubbing = false; });
-
-          document.querySelectorAll('.swatch').forEach(btn => {
-               btn.addEventListener('click', () => {
-                    const key = btn.dataset.pal;
-                    if (!PALETTES[key]) return;
-                    document.querySelectorAll('.swatch').forEach(s => {
-                         s.classList.remove('active');
-                         s.setAttribute('aria-pressed', 'false');
-                    });
-                    btn.classList.add('active');
-                    btn.setAttribute('aria-pressed', 'true');
-                    C = PALETTES[key];
-                    rebuildBuffers();
-                    triggerBloom();
-                    notify(`Palette: ${C.name}`);
-               });
-          });
-
-          snapBtn.addEventListener('click', () => {
-               try {
-                    const a = document.createElement('a');
-                    a.download = `lily-${C.name.toLowerCase().replace(/\s+/g, '-')}.png`;
-                    a.href = cv.toDataURL('image/png');
-                    a.click();
-                    notify('Snapshot saved');
-               } catch (_) {
-                    notify('Could not export snapshot');
-               }
-          });
-
-          addEventListener('keydown', e => {
-               const tag = document.activeElement && document.activeElement.tagName;
-               if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-               if (e.key === ' ') {
-                    pauseBtn.click();
-                    e.preventDefault();
-               } else if (e.key === 'r' || e.key === 'R') {
-                    triggerBloom();
-               } else if (e.key === 'h' || e.key === 'H') {
-                    hud.classList.toggle('hidden');
-               } else if (e.key === 's' || e.key === 'S') {
-                    snapBtn.click();
-               } else if (e.key === 'ArrowLeft') {
-                    orbit.tYaw = clamp(orbit.tYaw - 0.14, -1.4, 1.4); e.preventDefault();
-               } else if (e.key === 'ArrowRight') {
-                    orbit.tYaw = clamp(orbit.tYaw + 0.14, -1.4, 1.4); e.preventDefault();
-               } else if (e.key === 'ArrowUp') {
-                    orbit.tPitch = clamp(orbit.tPitch - 0.12, -0.9, 0.9); e.preventDefault();
-               } else if (e.key === 'ArrowDown') {
-                    orbit.tPitch = clamp(orbit.tPitch + 0.12, -0.9, 0.9); e.preventDefault();
-               } else if (e.key === '+' || e.key === '=') {
-                    tZoom = clamp(tZoom * 1.12, 0.7, 2.2);
-               } else if (e.key === '-' || e.key === '_') {
-                    tZoom = clamp(tZoom / 1.12, 0.7, 2.2);
-               } else if (e.key === '0') {
-                    orbit.tYaw = 0; orbit.tPitch = 0; tZoom = 1.0;
-                    notify('Camera reset');
-               }
-          }, sigOpt);
-
-          cv.addEventListener('webglcontextlost', e => {
-               e.preventDefault();
-               contextLost = true;
-               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-               notify('Graphics context paused—restoring...');
-          }, sigOpt);
-
-          cv.addEventListener('webglcontextrestored', () => {
-               contextLost = false;
-               initGPU();
-               resize();
-               last = performance.now();
-               rafId = requestAnimationFrame(frameLoop);
-               notify('Graphics context restored');
-          }, sigOpt);
-
-          document.addEventListener('visibilitychange', () => {
-               if (document.hidden) {
-                    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-               } else if (!contextLost && !rafId) {
-                    last = performance.now();
-                    rafId = requestAnimationFrame(frameLoop);
-               }
-          }, sigOpt);
-
-          if (reduceQuery.addEventListener) {
-               reduceQuery.addEventListener('change', e => {
-                    reducedMotion = Boolean(e.matches);
-               }, sigOpt);
-          }
-
-          function destroy() {
-               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-               if (gl && !contextLost) {
-                    deleteBuffers();
-                    if (progPts) gl.deleteProgram(progPts.p);
-                    if (progLine) gl.deleteProgram(progLine.p);
-               }
-               if (ac) ac.abort();
-          }
-          addEventListener('pagehide', destroy);
-
-          function setUniforms(U, R, asp, fVal, psVal, hairVal, motionVal) {
-               gl.uniformMatrix3fv(U.uR, false, R);
-               gl.uniform1f(U.uT, t);
-               gl.uniform1f(U.uBloom, bloom);
-               gl.uniform1f(U.uAsp, asp);
-               gl.uniform1f(U.uF, fVal);
-               gl.uniform1f(U.uPs, psVal);
-               gl.uniform1f(U.uHair, hairVal);
-               gl.uniform1f(U.uZoom, zoom);
-               gl.uniform1f(U.uPulse, pulse);
-               gl.uniform1f(U.uPtsKeep, qCap.pts);
-               gl.uniform1f(U.uLineKeep, qCap.line);
-               gl.uniform1f(U.uMotion, motionVal);
-               gl.uniform2f(U.uMouseNDC, mouse.ndcX, mouse.ndcY);
-               gl.uniform2f(U.uMouseVel, mouse.vx, mouse.vy);
-          }
-
-          function frameLoop(now) {
-               if (contextLost || document.hidden) return;
-               const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-               last = now;
-               if (!paused) {
-                    t += dt;
-                    if (!scrubbing && bloom < 1.0) {
-                         bloom = Math.min(1.0, bloom + dt / bloomDuration);
+               for (const ant of antherSamples) {
+                    for (let i = 0; i < 55; i++) {
+                         const j = 0.04;
+                         const p0 = [ant.p[0] + rnd(-j, j), ant.p[1] + rnd(-j, j), ant.p[2] + rnd(-j, j)];
+                         const drift = [rnd(-0.35, 0.35), rnd(0.25, 0.85), rnd(-0.25, 0.35)];
+                         const sway = [rnd(0.04, 0.16), rnd(0.02, 0.08), rnd(0.04, 0.16)];
+                         const col = mix3(C.pollen, [1, 0.96, 0.82], rand() * 0.4);
+                         POLLEN.put(p0, drift, sway, col, col, [0, 0, 0], [rand(), 0, ant.delay, -1.0]);
                     }
                }
-               pulse = Math.max(0, pulse - dt * 1.15);
+               for (let i = 0; i < 420; i++) {
+                    const p0 = [rnd(-2.2, 2.2), rnd(-2.2, 1.8), rnd(-1.4, 1.2)];
+                    const drift = [rnd(-0.18, 0.18), rnd(0.18, 0.55), rnd(-0.12, 0.12)];
+                    const sway = [rnd(0.05, 0.2), rnd(0.02, 0.1), rnd(0.05, 0.2)];
+                    const col = mix3(C.spore, C.pollen, rand() * 0.5);
+                    POLLEN.put(p0, drift, sway, col, col, [0, 0, 0], [rand(), 0, 0.0, -2.0]);
+               }
 
-               mouse.x += (mouse.tx - mouse.x) * 0.05;
-               mouse.y += (mouse.ty - mouse.y) * 0.05;
-               mouse.vx *= Math.pow(0.04, dt);
-               mouse.vy *= Math.pow(0.04, dt);
-               orbit.yaw += (orbit.tYaw - orbit.yaw) * 0.07;
-               orbit.pitch += (orbit.tPitch - orbit.pitch) * 0.07;
-               zoom += (tZoom - zoom) * 0.08;
-
-               if (!scrubbing) bloomRange.value = Math.round(bloom * 1000);
-               const pct = Math.round(bloom * 100);
-               stageLabel.textContent = `${pct}%`;
-               statusText.textContent = bloom < 0.05
-                    ? `${C.name} · Bud`
-                    : bloom < 0.45
-                         ? `${C.name} · Unfurling`
-                         : bloom < 0.98
-                              ? `${C.name} · Blooming`
-                              : `${C.name} · Full Bloom`;
-
-               const motionVal = reducedMotion ? 0.08 : 1.0;
-               const ay = Math.sin(t * 0.23) * 0.10 * motionVal + mouse.x * 0.22 + orbit.yaw;
-               const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal + mouse.y * 0.12 + orbit.pitch;
-               const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-               const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
-               const asp = cv.width / cv.height;
-               const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8));
-               const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qCap.pts) * 0.35);
-               const hairVal = 1.0 + 0.45 * motionVal * Math.sin(t * 0.55);
-
-               gl.depthMask(true);
-               gl.clearColor(0, 0, 0, 1);
-               gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-               gl.enable(gl.DEPTH_TEST);
-               gl.depthFunc(gl.LEQUAL);
-
-               // 1. Opaque circular point cloud (petals, stamens, stems, leaves, bud)
-               gl.useProgram(progPts.p);
-               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, motionVal);
-               gl.disable(gl.BLEND);
-               gl.depthMask(true);
-               gl.uniform1f(progPts.U.uAlpha, 1.0);
-               gl.uniform1f(progPts.U.uBias, 0.0);
-               bind(B.pts, progPts.loc);
-               gl.drawArrays(gl.POINTS, 0, B.pts.n);
-
-               // 2. Delicate gossamer web & petal edge hairs
-               gl.useProgram(progLine.p);
-               setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, motionVal);
-               gl.enable(gl.BLEND);
-               gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-               gl.depthMask(false);
-               gl.uniform1f(progLine.U.uAlpha, 0.07 + 0.14 * smooth(0.15, 0.9, bloom));
-               gl.uniform1f(progLine.U.uBias, 0.0);
-               bind(B.conn, progLine.loc);
-               gl.drawArrays(gl.LINES, 0, B.conn.n);
-
-               gl.uniform1f(progLine.U.uAlpha, 0.7);
-               gl.uniform1f(progLine.U.uBias, 0.004);
-               bind(B.hair, progLine.loc);
-               gl.drawArrays(gl.LINES, 0, B.hair.n);
-
-               // 3. Additive glowing pollen & ambient twilight spores
-               gl.useProgram(progPts.p);
-               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, motionVal);
-               gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-               gl.uniform1f(progPts.U.uAlpha, 0.85);
-               gl.uniform1f(progPts.U.uBias, 0.006);
-               bind(B.pollen, progPts.loc);
-               gl.drawArrays(gl.POINTS, 0, B.pollen.n);
-
-               rafId = requestAnimationFrame(frameLoop);
+               return { PTS, HAIR, CONN, POLLEN };
           }
-          rafId = requestAnimationFrame(frameLoop);
-          })();
+
+          E.initFlower({
+               slug: 'lily',
+               title: 'Lilium',
+               latin: 'Stargazer Lily · Living Point-Lines',
+               palettes: PALETTES,
+               buildScene,
+               bloomDuration: 6.2,
+               morphDur: 0.38,
+               yOff: 0.22
+          });
      </script>
 </body>
 

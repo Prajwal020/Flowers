@@ -10,9 +10,8 @@
 
 <body>
      <canvas id="gl"></canvas>
-     <script src="flower-core.js"></script>
-     <script>
-          const E = window.FlowerEngine;
+     <script type="module">
+          import * as E from './src/engine/flowerEngine.js';
           const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
 
           const PALETTES = {
