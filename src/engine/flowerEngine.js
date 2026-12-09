@@ -7,16 +7,16 @@ import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { sortBufferBySeed, computePrefixCount, zoomDistanceFactor } from '../geometry/lod.js';
 import { SPECIES_LOD_MINIMUMS } from '../species/registry.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
-import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
-import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
-import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
-import { QUALITY_PRESETS, createPerformanceManager, generateBenchmarkReport } from '../performance/manager.js';
+import { loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
+import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
+import { createResourceTracker, createBoundedSceneCache } from '../webgl/resources.js';
 import { createBloomController } from './bloomController.js';
 import { createRenderScheduler } from './scheduler.js';
 import { createCameraController, rotationMatrixInto } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
+import { wireSettingsAndExportControls } from '../ui/settingsWiring.js';
 
 export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
 
@@ -73,11 +73,13 @@ export function initFlower(cfg) {
      ui.motionBadge.textContent = reducedMotion ? 'Reduced' : 'Normal';
 
      let toastTimer = null;
+     const resources = createResourceTracker();
+     const sceneCache = createBoundedSceneCache(2);
      function notify(msg, announce = true) {
           ui.toast.textContent = msg;
           ui.toast.classList.add('visible');
-          clearTimeout(toastTimer);
-          toastTimer = setTimeout(() => ui.toast.classList.remove('visible'), 2200);
+          resources.clearTrackedTimeout(toastTimer);
+          toastTimer = resources.scheduleTimeout(() => ui.toast.classList.remove('visible'), 2200);
           if (announce) ui.announcer.textContent = msg;
      }
 
@@ -108,8 +110,8 @@ export function initFlower(cfg) {
           gl.viewport(0, 0, cv.width, cv.height);
      };
      const onWindowResize = () => {
-          clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(() => {
+          resources.clearTrackedTimeout(resizeTimer);
+          resizeTimer = resources.scheduleTimeout(() => {
                resize();
                if (scheduler) scheduler.requestDirtyFrame();
           }, 60);
@@ -118,41 +120,71 @@ export function initFlower(cfg) {
      addEventListener('resize', onWindowResize, sigOpt);
      resize();
 
-     function uploadBuf(builder, usage = gl.STATIC_DRAW) {
-          const b = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, b);
-          gl.bufferData(gl.ARRAY_BUFFER, builder.data(), usage);
-          return { b, n: builder.count(), builder };
+     function uploadRawBuf(typedData, count, usage = gl.STATIC_DRAW, builderRef = null) {
+          const b = resources.createBuffer(gl, typedData, usage);
+          return builderRef ? { b, n: count, builder: builderRef } : { b, n: count };
+     }
+
+     function uploadBuf(builder, usage = gl.STATIC_DRAW, keepBuilder = false) {
+          return uploadRawBuf(builder.data(), builder.count(), usage, keepBuilder ? builder : null);
      }
 
      function deleteSceneBuffers() {
           if (!B) return;
-          gl.deleteBuffer(B.pts.b);
-          gl.deleteBuffer(B.hair.b);
-          gl.deleteBuffer(B.conn.b);
-          gl.deleteBuffer(B.pollen.b);
-          if (B.extra) gl.deleteBuffer(B.extra.b);
+          resources.deleteBuffer(gl, B.pts.b, { contextLost });
+          resources.deleteBuffer(gl, B.hair.b, { contextLost });
+          resources.deleteBuffer(gl, B.conn.b, { contextLost });
+          resources.deleteBuffer(gl, B.pollen.b, { contextLost });
+          if (B.extra) resources.deleteBuffer(gl, B.extra.b, { contextLost });
           B = null;
      }
 
      function rebuildBuffers(nextCfgOrOverride) {
-          if (nextCfgOrOverride && typeof nextCfgOrOverride === 'object') {
+          const isOverride = Boolean(nextCfgOrOverride && typeof nextCfgOrOverride === 'object');
+          if (isOverride) {
                Object.assign(cfg, nextCfgOrOverride);
+               sceneCache.invalidatePrefix(`${cfg.slug}:`);
           }
           deleteSceneBuffers();
           const palKey = currentPalette ? currentPalette.name : 'default';
+          const cacheAllowed = palKeys.length > 1 && !['bouquet', 'garden', 'custom-flower', 'ambient'].includes(cfg.slug);
+          const cacheKey = `${cfg.slug || 'scene'}:${palKey}`;
+          const cached = (!isOverride && !cfg.onReset && cacheAllowed) ? sceneCache.get(cacheKey) : null;
+          if (cached) {
+               B = {
+                    pts: uploadRawBuf(cached.ptsData, cached.ptsN),
+                    hair: uploadRawBuf(cached.hairData, cached.hairN),
+                    conn: uploadRawBuf(cached.connData, cached.connN),
+                    pollen: uploadRawBuf(cached.pollenData, cached.pollenN),
+                    extra: null
+               };
+               dynamicState = null;
+               if (scheduler) scheduler.requestDirtyFrame();
+               return;
+          }
+
           resetSeed(cfg.seed || hashSeed(`${cfg.slug}:${palKey}`));
           const built = cfg.buildScene(currentPalette);
           sortBufferBySeed(built.PTS);
           sortBufferBySeed(built.HAIR, { isLines: true });
           sortBufferBySeed(built.CONN, { isLines: true });
           sortBufferBySeed(built.POLLEN);
+
+          if (!isOverride && !cfg.onReset && cacheAllowed && !built.EXTRA && !built.state) {
+               sceneCache.set(cacheKey, {
+                    ptsData: built.PTS.data(), ptsN: built.PTS.count(),
+                    hairData: built.HAIR.data(), hairN: built.HAIR.count(),
+                    connData: built.CONN.data(), connN: built.CONN.count(),
+                    pollenData: built.POLLEN.data(), pollenN: built.POLLEN.count()
+               });
+          }
+
           B = {
                pts: uploadBuf(built.PTS),
                hair: uploadBuf(built.HAIR),
                conn: uploadBuf(built.CONN),
                pollen: uploadBuf(built.POLLEN),
-               extra: built.EXTRA ? uploadBuf(built.EXTRA, gl.DYNAMIC_DRAW) : null
+               extra: built.EXTRA ? uploadBuf(built.EXTRA, gl.DYNAMIC_DRAW, true) : null
           };
           dynamicState = built.state || null;
           if (scheduler) scheduler.requestDirtyFrame();
@@ -162,6 +194,8 @@ export function initFlower(cfg) {
      function initGPU() {
           progPts = createShaderProgram(gl, vsSource, FS_PTS);
           progLine = createShaderProgram(gl, vsSource, FS_LINE);
+          resources.trackProgram(progPts.p);
+          resources.trackProgram(progLine.p);
           for (let i = 0; i < 7; i++) gl.enableVertexAttribArray(i);
           lastBoundBuf = null;
           const atmoBuilt = buildAtmosphere();
@@ -209,8 +243,8 @@ export function initFlower(cfg) {
      let idleTimer = null;
      function wakeDock() {
           ui.dock.classList.add('active');
-          clearTimeout(idleTimer);
-          idleTimer = setTimeout(() => ui.dock.classList.remove('active'), 3800);
+          resources.clearTrackedTimeout(idleTimer);
+          idleTimer = resources.scheduleTimeout(() => ui.dock.classList.remove('active'), 3800);
           if (scheduler) scheduler.requestDirtyFrame();
      }
      wakeDock();
@@ -419,83 +453,6 @@ export function initFlower(cfg) {
           ui.exportBtn.classList.toggle('on', open);
      };
 
-     ui.infoBtn.addEventListener('click', () => toggleInfo());
-     ui.closeInfoBtn.addEventListener('click', () => toggleInfo(false));
-     ui.settingsBtn.addEventListener('click', () => toggleSettings());
-     ui.closeSetBtn.addEventListener('click', () => toggleSettings(false));
-     ui.exportBtn.addEventListener('click', () => toggleExport());
-     ui.closeExportBtn.addEventListener('click', () => toggleExport(false));
-     ui.fullBtn.addEventListener('click', toggleFullscreen);
-
-     Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
-     Object.keys(ui.fpsBtns).forEach(k => ui.fpsBtns[k].addEventListener('click', () => setFpsCap(Number(k))));
-     ui.batSaverBtn.addEventListener('click', toggleBatterySaver);
-     Object.keys(ui.presetBtns).forEach(pKey => {
-          ui.presetBtns[pKey].addEventListener('click', () => {
-               const p = ATMOS_PRESETS[pKey];
-               prefs.windStrength = p.windStrength;
-               prefs.atmoDensity = p.atmoDensity;
-               prefs.glowIntensity = p.glowIntensity;
-               ui.windRange.value = String(Math.round(p.windStrength * 100));
-               ui.atmoRange.value = String(Math.round(p.atmoDensity * 100));
-               ui.glowRange.value = String(Math.round(p.glowIntensity * 100));
-               Object.keys(ui.presetBtns).forEach(k => ui.presetBtns[k].classList.toggle('active', k === pKey));
-               savePrefs(prefs);
-               if (scheduler) scheduler.requestDirtyFrame();
-               notify(`Preset: ${p.label}`);
-          });
-     });
-
-     ui.perfToggleBtn.addEventListener('click', togglePerfOverlay);
-     const downloadDiagnostics = ext => {
-          const report = generateBenchmarkReport(buildDiagnosticsSnapshot());
-          const content = ext === 'csv' ? report.csv : report.json;
-          const mime = ext === 'csv' ? 'text/csv' : 'application/json';
-          const blob = new Blob([content], { type: mime });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `nocturne-diag-${cfg.slug || 'scene'}.${ext}`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
-          notify(`Exported diagnostics ${ext.toUpperCase()}`);
-     };
-     ui.perfExportJsonBtn.addEventListener('click', () => downloadDiagnostics('json'));
-     ui.perfExportCsvBtn.addEventListener('click', () => downloadDiagnostics('csv'));
-     ui.windRange.addEventListener('input', () => {
-          prefs.windStrength = clamp(Number(ui.windRange.value) / 100, 0, 2);
-          savePrefs(prefs);
-          if (scheduler) scheduler.requestDirtyFrame();
-     });
-     ui.atmoRange.addEventListener('input', () => {
-          prefs.atmoDensity = clamp(Number(ui.atmoRange.value) / 100, 0.2, 1);
-          if (atmoIdx === 2) sound.setRain(prefs.atmoDensity);
-          savePrefs(prefs);
-          if (scheduler) scheduler.requestDirtyFrame();
-     });
-     ui.glowRange.addEventListener('input', () => {
-          prefs.glowIntensity = clamp(Number(ui.glowRange.value) / 100, 0.5, 1.8);
-          savePrefs(prefs);
-          if (scheduler) scheduler.requestDirtyFrame();
-     });
-     ui.speedRange.addEventListener('input', () => {
-          prefs.bloomSpeed = clamp(Number(ui.speedRange.value) / 100, 0.5, 2.0);
-          savePrefs(prefs);
-          if (scheduler) scheduler.requestDirtyFrame();
-     });
-     ui.ambVolRange.addEventListener('input', () => {
-          prefs.ambientVol = Number(ui.ambVolRange.value) / 100;
-          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
-          savePrefs(prefs);
-     });
-     ui.chmVolRange.addEventListener('input', () => {
-          prefs.chimeVol = Number(ui.chmVolRange.value) / 100;
-          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
-          savePrefs(prefs);
-     });
-
      ui.bloomRange.addEventListener('input', () => {
           bloomCtrl.setScrub(Number(ui.bloomRange.value) / 1000);
           wakeDock();
@@ -517,91 +474,6 @@ export function initFlower(cfg) {
                triggerBloom();
                notify(`Palette: ${currentPalette.name}`);
           });
-     });
-
-     let exportMode = 'theme';
-     const mimeSupported = getSupportedVideoMime();
-     if (!mimeSupported) {
-          ui.recordWebmBtn.disabled = true;
-          ui.recordWebmBtn.textContent = 'WebM Unsupported';
-          ui.exportStatus.textContent = 'WebM MediaRecorder is unavailable in this browser; high-resolution and transparent PNG exports are ready.';
-     }
-
-     Object.keys(ui.eModeBtns).forEach(k => {
-          ui.eModeBtns[k].addEventListener('click', () => {
-               exportMode = k;
-               Object.keys(ui.eModeBtns).forEach(m => ui.eModeBtns[m].classList.toggle('active', m === k));
-          });
-     });
-
-     let clearConfirmTimer = null;
-     ui.backupExportBtn.addEventListener('click', () => {
-          const data = exportAllUserData();
-          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `nocturne-herbarium-backup-${new Date().toISOString().slice(0, 10)}.json`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 4000);
-          notify('Exported configuration backup');
-     });
-
-     ui.backupImportBtn.addEventListener('click', () => ui.backupFileInput.click());
-     ui.backupFileInput.addEventListener('change', async () => {
-          const f = ui.backupFileInput.files && ui.backupFileInput.files[0];
-          ui.backupFileInput.value = '';
-          if (!f) return;
-          try {
-               const txt = await f.text();
-               const res = importAllUserData(txt);
-               if (!res.ok) {
-                    notify(res.error || 'Import failed');
-                    return;
-               }
-               Object.assign(prefs, loadPrefs());
-               setQuality(prefs.quality);
-               syncCapAndBatteryUI();
-               sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
-               notify(`Restored ${res.counts.favorites} favorites, ${res.counts.customFlowers} flowers, ${res.counts.savedGardens} gardens`);
-          } catch (_) {
-               notify('Could not read JSON backup file');
-          }
-     });
-
-     ui.resetPrefsBtn.addEventListener('click', () => {
-          const resetP = resetUserPreferences();
-          Object.assign(prefs, resetP);
-          setQuality(prefs.quality);
-          syncCapAndBatteryUI();
-          resize();
-          ui.windRange.value = String(Math.round(prefs.windStrength * 100));
-          ui.atmoRange.value = String(Math.round(prefs.atmoDensity * 100));
-          ui.glowRange.value = String(Math.round(prefs.glowIntensity * 100));
-          ui.speedRange.value = String(Math.round(prefs.bloomSpeed * 100));
-          ui.ambVolRange.value = String(Math.round(prefs.ambientVol * 100));
-          ui.chmVolRange.value = String(Math.round(prefs.chimeVol * 100));
-          notify('Preferences reset to defaults');
-     });
-
-     ui.clearDataBtn.addEventListener('click', () => {
-          if (ui.clearDataBtn.dataset.confirm !== '1') {
-               ui.clearDataBtn.dataset.confirm = '1';
-               ui.clearDataBtn.textContent = 'Confirm?';
-               clearTimeout(clearConfirmTimer);
-               clearConfirmTimer = setTimeout(() => {
-                    ui.clearDataBtn.dataset.confirm = '';
-                    ui.clearDataBtn.textContent = 'Clear';
-               }, 3000);
-               return;
-          }
-          clearTimeout(clearConfirmTimer);
-          ui.clearDataBtn.dataset.confirm = '';
-          ui.clearDataBtn.textContent = 'Clear';
-          deleteAllLocalData();
-          notify('Deleted all saved Nocturne data');
      });
 
      ui.snapBtn.addEventListener('click', () => {
@@ -658,6 +530,11 @@ export function initFlower(cfg) {
      cv.addEventListener('webglcontextlost', e => {
           e.preventDefault();
           contextLost = true;
+          B = null;
+          atmoBufs = null;
+          progPts = null;
+          progLine = null;
+          resources.resetGpuHandles();
           if (scheduler) scheduler.suspend();
           notify('Graphics context paused—restoring...');
      }, sigOpt);
@@ -683,7 +560,7 @@ export function initFlower(cfg) {
      }, sigOpt);
 
      if (typeof IntersectionObserver === 'function') {
-          canvasObserver = new IntersectionObserver(entries => {
+          canvasObserver = resources.trackObserver(new IntersectionObserver(entries => {
                const ent = entries[0];
                if (!ent) return;
                canvasOffscreen = !ent.isIntersecting;
@@ -693,7 +570,7 @@ export function initFlower(cfg) {
                     perfMgr.resetWindow();
                     if (scheduler) scheduler.resume();
                }
-          }, { threshold: 0.01 });
+          }, { threshold: 0.01 }));
           canvasObserver.observe(cv);
      }
 
@@ -711,19 +588,19 @@ export function initFlower(cfg) {
      }
 
      function destroy() {
-          clearTimeout(resizeTimer);
-          clearTimeout(idleTimer);
-          clearTimeout(toastTimer);
-          clearTimeout(clearConfirmTimer);
-          if (scheduler) scheduler.dispose();
-          if (canvasObserver) { canvasObserver.disconnect(); canvasObserver = null; }
-          sound.dispose();
-          if (gl && !contextLost) {
-               deleteSceneBuffers();
-               if (atmoBufs) { gl.deleteBuffer(atmoBufs.fire.b); gl.deleteBuffer(atmoBufs.rain.b); }
-               if (progPts) gl.deleteProgram(progPts.p);
-               if (progLine) gl.deleteProgram(progLine.p);
+          if (activeRec) {
+               try { activeRec.cancel(); } catch (_) {}
+               activeRec = null;
           }
+          if (scheduler) scheduler.dispose();
+          canvasObserver = null;
+          sound.dispose();
+          sceneCache.clear();
+          resources.disposeAll(gl, { contextLost });
+          B = null;
+          atmoBufs = null;
+          progPts = null;
+          progLine = null;
           if (ac) ac.abort();
      }
      addEventListener('pagehide', destroy);
@@ -897,10 +774,7 @@ export function initFlower(cfg) {
      function buildDiagnosticsSnapshot() {
           const emptyBuf = { pts: { n: 0 }, hair: { n: 0 }, conn: { n: 0 }, pollen: { n: 0 }, extra: null };
           const m = perfMgr.formatHUD(B || emptyBuf, cv.width, cv.height, DPR, lastFrameStats.submittedVerts);
-          const atmoVerts = atmoBufs ? atmoBufs.fire.n + atmoBufs.rain.n : 0;
-          const gpuBufferBytes = (m.totalVerts + atmoVerts) * STRIDE_FLOATS * 4;
-          const activeBuffers = (B ? 4 + (B.extra ? 1 : 0) : 0) + (atmoBufs ? 2 : 0);
-          const activePrograms = (progPts ? 1 : 0) + (progLine ? 1 : 0);
+          const resStats = resources.getStats();
           const mem = typeof performance !== 'undefined' && performance.memory ? performance.memory : null;
           return {
                ...m,
@@ -913,9 +787,9 @@ export function initFlower(cfg) {
                pointsVerts: lastFrameStats.pointsVerts,
                lineVerts: lastFrameStats.lineVerts,
                drawCalls: lastFrameStats.drawCalls,
-               gpuBufferBytes,
-               activeBuffers,
-               activePrograms,
+               gpuBufferBytes: resStats.totalBufferBytes,
+               activeBuffers: resStats.activeBuffers,
+               activePrograms: resStats.activePrograms,
                schedulerState: scheduler ? scheduler.getStateLabel() : 'none',
                jsHeapUsedMB: mem ? Number((mem.usedJSHeapSize / 1048576).toFixed(1)) : null,
                jsHeapLimitMB: mem ? Number((mem.jsHeapSizeLimit / 1048576).toFixed(0)) : null,
@@ -1030,68 +904,37 @@ export function initFlower(cfg) {
           destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme, setQuality,
           setFpsCap, toggleBatterySaver, buildDiagnosticsSnapshot,
           rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
+          getResourceStats: () => ({ ...resources.getStats(), cache: sceneCache.stats() }),
           getQualityMode: () => prefs.quality,
           getCanvas: () => cv,
           getSchedulerState: () => (scheduler ? scheduler.getStateLabel() : 'none'),
           requestDirtyFrame: () => { if (scheduler) scheduler.requestDirtyFrame(); }
      };
 
-     ui.exportPngBtn.addEventListener('click', async () => {
-          ui.exportPngBtn.disabled = true;
-          ui.exportStatus.textContent = 'Rendering high-resolution PNG...';
-          try {
-               const res = await exportPngSnapshot({
-                    engine: engineApi,
-                    presetId: ui.eResSelect.value,
-                    transparent: exportMode === 'transparent',
-                    greetingCard: exportMode === 'card',
-                    cardTitle: cfg.title,
-                    cardSub: cfg.latin || '',
-                    cardMessage: ui.eCardInput.value.trim(),
-                    filenameBase: `${cfg.slug}-${currentPalette.name}`
-               });
-               ui.exportStatus.textContent = `Saved ${res.w}×${res.h} PNG.`;
-               notify(`Exported ${res.w}×${res.h} PNG`);
-          } catch (err) {
-               ui.exportStatus.textContent = (err && err.message) || 'PNG export failed on this device resolution.';
-               notify('Export size unsupported');
-          } finally {
-               ui.exportPngBtn.disabled = false;
-          }
-     });
-
-     ui.recordWebmBtn.addEventListener('click', () => {
-          if (activeRec) {
-               activeRec.cancel();
-               activeRec = null;
-               ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
-               ui.exportStatus.textContent = 'Recording stopped early.';
-               return;
-          }
-          ui.recordWebmBtn.textContent = 'Stop Recording';
-          activeRec = startWebmRecording({
-               engine: engineApi,
-               durationMs: 6500,
-               filenameBase: `${cfg.slug}-${currentPalette.name}`,
-               onProgress: pct => {
-                    ui.exportStatus.textContent = `Recording WebM loop... ${pct}%`;
-               },
-               onComplete: info => {
-                    activeRec = null;
-                    if (scheduler) scheduler.requestDirtyFrame();
-                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
-                    ui.exportStatus.textContent = `Saved WebM (${info.w}×${info.h}).`;
-                    notify(`Exported ${info.w}×${info.h} WebM`);
-               },
-               onError: err => {
-                    activeRec = null;
-                    if (scheduler) scheduler.requestDirtyFrame();
-                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
-                    ui.exportStatus.textContent = err.message || 'WebM recording unavailable.';
-                    notify('WebM recording unavailable');
-               }
-          });
-          if (scheduler) scheduler.requestDirtyFrame();
+     wireSettingsAndExportControls({
+          cfg,
+          ui,
+          prefs,
+          sound,
+          resources,
+          engineApi,
+          getAtmoIdx: () => atmoIdx,
+          getCurrentPalette: () => currentPalette,
+          getScheduler: () => scheduler,
+          getActiveRec: () => activeRec,
+          setActiveRec: v => { activeRec = v; },
+          setQuality,
+          setFpsCap,
+          toggleBatterySaver,
+          syncCapAndBatteryUI,
+          togglePerfOverlay,
+          toggleFullscreen,
+          toggleSettings,
+          toggleInfo,
+          toggleExport,
+          buildDiagnosticsSnapshot,
+          resize,
+          notify
      });
 
      scheduler.start();

@@ -231,19 +231,27 @@ export function compileShader(gl, type, src) {
 }
 
 export function createShaderProgram(gl, vsSource, fsSrc) {
-     const p = gl.createProgram();
-     const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-     const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
-     gl.attachShader(p, vs);
-     gl.attachShader(p, fs);
-     // Pin attribute locations deterministically to 0..6 so enableVertexAttribArray runs once at init
-     for (let i = 0; i < ATTRIB_NAMES.length; i++) {
-          gl.bindAttribLocation(p, i, ATTRIB_NAMES[i]);
+     let p = null, vs = null, fs = null;
+     try {
+          p = gl.createProgram();
+          vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
+          fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
+          gl.attachShader(p, vs);
+          gl.attachShader(p, fs);
+          // Pin attribute locations deterministically to 0..6 so enableVertexAttribArray runs once at init
+          for (let i = 0; i < ATTRIB_NAMES.length; i++) {
+               gl.bindAttribLocation(p, i, ATTRIB_NAMES[i]);
+          }
+          gl.linkProgram(p);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+     } catch (err) {
+          if (vs) gl.deleteShader(vs);
+          if (fs) gl.deleteShader(fs);
+          if (p) gl.deleteProgram(p);
+          throw err;
      }
-     gl.linkProgram(p);
      gl.deleteShader(vs);
      gl.deleteShader(fs);
-     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
      const loc = {};
      for (let i = 0; i < ATTRIB_NAMES.length; i++) loc[ATTRIB_NAMES[i]] = gl.getAttribLocation(p, ATTRIB_NAMES[i]);
      const U = {};

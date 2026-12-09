@@ -1,0 +1,269 @@
+/**
+ * @fileoverview Settings popover, diagnostics telemetry export, local backup/restore,
+ * and PNG/WebM Export Studio control wiring extracted from flowerEngine.
+ */
+
+import { clamp } from '../math/prng.js';
+import { ATMOS_PRESETS, loadPrefs, savePrefs } from '../storage/prefs.js';
+import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
+import { generateBenchmarkReport } from '../performance/manager.js';
+import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
+
+/**
+ * Binds HUD controls for quality, FPS caps, battery saver, atmospheric sliders, diagnostics exports,
+ * configuration backups, and PNG/WebM media exports while registering tracked timers/URLs in `resources`.
+ */
+export function wireSettingsAndExportControls({
+     cfg,
+     ui,
+     prefs,
+     sound,
+     resources,
+     engineApi,
+     getAtmoIdx,
+     getCurrentPalette,
+     getScheduler,
+     getActiveRec,
+     setActiveRec,
+     setQuality,
+     setFpsCap,
+     toggleBatterySaver,
+     syncCapAndBatteryUI,
+     togglePerfOverlay,
+     toggleFullscreen,
+     toggleSettings,
+     toggleInfo,
+     toggleExport,
+     buildDiagnosticsSnapshot,
+     resize,
+     notify
+}) {
+     ui.infoBtn.addEventListener('click', () => toggleInfo());
+     ui.closeInfoBtn.addEventListener('click', () => toggleInfo(false));
+     ui.settingsBtn.addEventListener('click', () => toggleSettings());
+     ui.closeSetBtn.addEventListener('click', () => toggleSettings(false));
+     ui.exportBtn.addEventListener('click', () => toggleExport());
+     ui.closeExportBtn.addEventListener('click', () => toggleExport(false));
+     ui.fullBtn.addEventListener('click', toggleFullscreen);
+
+     Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
+     Object.keys(ui.fpsBtns).forEach(k => ui.fpsBtns[k].addEventListener('click', () => setFpsCap(Number(k))));
+     ui.batSaverBtn.addEventListener('click', toggleBatterySaver);
+
+     Object.keys(ui.presetBtns).forEach(pKey => {
+          ui.presetBtns[pKey].addEventListener('click', () => {
+               const p = ATMOS_PRESETS[pKey];
+               prefs.windStrength = p.windStrength;
+               prefs.atmoDensity = p.atmoDensity;
+               prefs.glowIntensity = p.glowIntensity;
+               ui.windRange.value = String(Math.round(p.windStrength * 100));
+               ui.atmoRange.value = String(Math.round(p.atmoDensity * 100));
+               ui.glowRange.value = String(Math.round(p.glowIntensity * 100));
+               Object.keys(ui.presetBtns).forEach(k => ui.presetBtns[k].classList.toggle('active', k === pKey));
+               savePrefs(prefs);
+               const sched = getScheduler();
+               if (sched) sched.requestDirtyFrame();
+               notify(`Preset: ${p.label}`);
+          });
+     });
+
+     ui.perfToggleBtn.addEventListener('click', togglePerfOverlay);
+
+     const triggerTrackedDownload = (blob, filename) => {
+          const url = resources.createObjectUrl(blob);
+          if (!url) return;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          resources.scheduleTimeout(() => resources.revokeObjectUrl(url), 4000);
+     };
+
+     const downloadDiagnostics = ext => {
+          const report = generateBenchmarkReport(buildDiagnosticsSnapshot());
+          const content = ext === 'csv' ? report.csv : report.json;
+          const mime = ext === 'csv' ? 'text/csv' : 'application/json';
+          triggerTrackedDownload(new Blob([content], { type: mime }), `nocturne-diag-${cfg.slug || 'scene'}.${ext}`);
+          notify(`Exported diagnostics ${ext.toUpperCase()}`);
+     };
+     ui.perfExportJsonBtn.addEventListener('click', () => downloadDiagnostics('json'));
+     ui.perfExportCsvBtn.addEventListener('click', () => downloadDiagnostics('csv'));
+
+     const bindSlider = (input, key, min, max, onChange) => {
+          input.addEventListener('input', () => {
+               prefs[key] = clamp(Number(input.value) / 100, min, max);
+               savePrefs(prefs);
+               if (onChange) onChange(prefs[key]);
+               const sched = getScheduler();
+               if (sched) sched.requestDirtyFrame();
+          });
+     };
+
+     bindSlider(ui.windRange, 'windStrength', 0, 2);
+     bindSlider(ui.atmoRange, 'atmoDensity', 0.2, 1, v => {
+          if (getAtmoIdx() === 2) sound.setRain(v);
+     });
+     bindSlider(ui.glowRange, 'glowIntensity', 0.5, 1.8);
+     bindSlider(ui.speedRange, 'bloomSpeed', 0.5, 2.0);
+
+     ui.ambVolRange.addEventListener('input', () => {
+          prefs.ambientVol = Number(ui.ambVolRange.value) / 100;
+          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+          savePrefs(prefs);
+     });
+     ui.chmVolRange.addEventListener('input', () => {
+          prefs.chimeVol = Number(ui.chmVolRange.value) / 100;
+          sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+          savePrefs(prefs);
+     });
+
+     let exportMode = 'theme';
+     if (!getSupportedVideoMime()) {
+          ui.recordWebmBtn.disabled = true;
+          ui.recordWebmBtn.textContent = 'WebM Unsupported';
+          ui.exportStatus.textContent = 'WebM MediaRecorder is unavailable in this browser; high-resolution and transparent PNG exports are ready.';
+     }
+
+     Object.keys(ui.eModeBtns).forEach(k => {
+          ui.eModeBtns[k].addEventListener('click', () => {
+               exportMode = k;
+               Object.keys(ui.eModeBtns).forEach(m => ui.eModeBtns[m].classList.toggle('active', m === k));
+          });
+     });
+
+     let clearConfirmTimer = null;
+     ui.backupExportBtn.addEventListener('click', () => {
+          const data = exportAllUserData();
+          triggerTrackedDownload(
+               new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+               `nocturne-herbarium-backup-${new Date().toISOString().slice(0, 10)}.json`
+          );
+          notify('Exported configuration backup');
+     });
+
+     const syncRangeSliders = () => {
+          ui.windRange.value = String(Math.round(prefs.windStrength * 100));
+          ui.atmoRange.value = String(Math.round(prefs.atmoDensity * 100));
+          ui.glowRange.value = String(Math.round(prefs.glowIntensity * 100));
+          ui.speedRange.value = String(Math.round(prefs.bloomSpeed * 100));
+          ui.ambVolRange.value = String(Math.round(prefs.ambientVol * 100));
+          ui.chmVolRange.value = String(Math.round(prefs.chimeVol * 100));
+     };
+
+     ui.backupImportBtn.addEventListener('click', () => ui.backupFileInput.click());
+     ui.backupFileInput.addEventListener('change', async () => {
+          const f = ui.backupFileInput.files && ui.backupFileInput.files[0];
+          ui.backupFileInput.value = '';
+          if (!f) return;
+          try {
+               const txt = await f.text();
+               const res = importAllUserData(txt);
+               if (!res.ok) {
+                    notify(res.error || 'Import failed');
+                    return;
+               }
+               Object.assign(prefs, loadPrefs());
+               setQuality(prefs.quality);
+               syncCapAndBatteryUI();
+               syncRangeSliders();
+               sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+               notify(`Restored ${res.counts.favorites} favorites, ${res.counts.customFlowers} flowers, ${res.counts.savedGardens} gardens`);
+          } catch (_) {
+               notify('Could not read JSON backup file');
+          }
+     });
+
+     ui.resetPrefsBtn.addEventListener('click', () => {
+          const resetP = resetUserPreferences();
+          Object.assign(prefs, resetP);
+          setQuality(prefs.quality);
+          syncCapAndBatteryUI();
+          resize();
+          syncRangeSliders();
+          notify('Preferences reset to defaults');
+     });
+
+     ui.clearDataBtn.addEventListener('click', () => {
+          if (ui.clearDataBtn.dataset.confirm !== '1') {
+               ui.clearDataBtn.dataset.confirm = '1';
+               ui.clearDataBtn.textContent = 'Confirm?';
+               resources.clearTrackedTimeout(clearConfirmTimer);
+               clearConfirmTimer = resources.scheduleTimeout(() => {
+                    ui.clearDataBtn.dataset.confirm = '';
+                    ui.clearDataBtn.textContent = 'Clear';
+               }, 3000);
+               return;
+          }
+          resources.clearTrackedTimeout(clearConfirmTimer);
+          clearConfirmTimer = null;
+          ui.clearDataBtn.dataset.confirm = '';
+          ui.clearDataBtn.textContent = 'Clear';
+          deleteAllLocalData();
+          notify('Deleted all saved Nocturne data');
+     });
+
+     ui.exportPngBtn.addEventListener('click', async () => {
+          ui.exportPngBtn.disabled = true;
+          ui.exportStatus.textContent = 'Rendering high-resolution PNG...';
+          try {
+               const res = await exportPngSnapshot({
+                    engine: engineApi,
+                    presetId: ui.eResSelect.value,
+                    transparent: exportMode === 'transparent',
+                    greetingCard: exportMode === 'card',
+                    cardTitle: cfg.title,
+                    cardSub: cfg.latin || '',
+                    cardMessage: ui.eCardInput.value.trim(),
+                    filenameBase: `${cfg.slug}-${getCurrentPalette().name}`
+               });
+               ui.exportStatus.textContent = `Saved ${res.w}×${res.h} PNG.`;
+               notify(`Exported ${res.w}×${res.h} PNG`);
+          } catch (err) {
+               ui.exportStatus.textContent = (err && err.message) || 'PNG export failed on this device resolution.';
+               notify('Export size unsupported');
+          } finally {
+               ui.exportPngBtn.disabled = false;
+          }
+     });
+
+     ui.recordWebmBtn.addEventListener('click', () => {
+          const curRec = getActiveRec();
+          if (curRec) {
+               curRec.cancel();
+               setActiveRec(null);
+               ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+               ui.exportStatus.textContent = 'Recording stopped early.';
+               return;
+          }
+          ui.recordWebmBtn.textContent = 'Stop Recording';
+          const rec = startWebmRecording({
+               engine: engineApi,
+               durationMs: 6500,
+               filenameBase: `${cfg.slug}-${getCurrentPalette().name}`,
+               onProgress: pct => {
+                    ui.exportStatus.textContent = `Recording WebM loop... ${pct}%`;
+               },
+               onComplete: info => {
+                    setActiveRec(null);
+                    const sched = getScheduler();
+                    if (sched) sched.requestDirtyFrame();
+                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+                    ui.exportStatus.textContent = `Saved WebM (${info.w}×${info.h}).`;
+                    notify(`Exported ${info.w}×${info.h} WebM`);
+               },
+               onError: err => {
+                    setActiveRec(null);
+                    const sched = getScheduler();
+                    if (sched) sched.requestDirtyFrame();
+                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+                    ui.exportStatus.textContent = err.message || 'WebM recording unavailable.';
+                    notify('WebM recording unavailable');
+               }
+          });
+          setActiveRec(rec);
+          const sched = getScheduler();
+          if (sched) sched.requestDirtyFrame();
+     });
+}

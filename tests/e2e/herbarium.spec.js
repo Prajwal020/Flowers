@@ -583,6 +583,91 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           expect(errors).toEqual([]);
           await context.close();
      });
+
+     test('50 rebuild cycles and context restore produce zero net WebGL buffer or program leaks', async ({ page }) => {
+          test.setTimeout(90_000);
+          await page.addInitScript(() => {
+               const res = {
+                    bufCreated: 0, bufDeleted: 0, progCreated: 0, progDeleted: 0,
+                    contextsLost: 0, contextsRestored: 0,
+                    liveBufs: new Set(), liveProgs: new Set()
+               };
+               window.__GL_LEAK_SPY = res;
+               const orig = HTMLCanvasElement.prototype.getContext;
+               HTMLCanvasElement.prototype.getContext = function (type) {
+                    const gl = orig.apply(this, arguments);
+                    if (!gl || (type !== 'webgl' && type !== 'experimental-webgl') || gl.__leakHooked) return gl;
+                    gl.__leakHooked = true;
+                    const cb = gl.createBuffer.bind(gl);
+                    const db = gl.deleteBuffer.bind(gl);
+                    const cp = gl.createProgram.bind(gl);
+                    const dp = gl.deleteProgram.bind(gl);
+                    gl.createBuffer = () => { const b = cb(); res.bufCreated++; res.liveBufs.add(b); return b; };
+                    gl.deleteBuffer = b => { if (res.liveBufs.delete(b)) res.bufDeleted++; return db(b); };
+                    gl.createProgram = () => { const p = cp(); res.progCreated++; res.liveProgs.add(p); return p; };
+                    gl.deleteProgram = p => { if (res.liveProgs.delete(p)) res.progDeleted++; return dp(p); };
+                    this.addEventListener('webglcontextlost', () => {
+                         res.contextsLost++;
+                         res.liveBufs.clear();
+                         res.liveProgs.clear();
+                    });
+                    this.addEventListener('webglcontextrestored', () => {
+                         res.contextsRestored++;
+                    });
+                    return gl;
+               };
+          });
+
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+          const base = await page.evaluate(() => ({
+               liveBufs: window.__GL_LEAK_SPY.liveBufs.size,
+               liveProgs: window.__GL_LEAK_SPY.liveProgs.size
+          }));
+          expect(base.liveBufs).toBe(6); // 4 scene + 2 atmosphere
+          expect(base.liveProgs).toBe(2);
+
+          // 50 rapid palette switches across 4 palettes
+          await page.evaluate(() => {
+               const swatches = [...document.querySelectorAll('.swatch')];
+               for (let i = 0; i < 50; i++) swatches[i % swatches.length].click();
+          });
+
+          const after50 = await page.evaluate(() => ({
+               bufCreated: window.__GL_LEAK_SPY.bufCreated,
+               bufDeleted: window.__GL_LEAK_SPY.bufDeleted,
+               liveBufs: window.__GL_LEAK_SPY.liveBufs.size,
+               liveProgs: window.__GL_LEAK_SPY.liveProgs.size
+          }));
+          expect(after50.bufCreated).toBeGreaterThanOrEqual(200);
+          expect(after50.liveBufs).toBe(6);
+          expect(after50.liveProgs).toBe(2);
+          expect(after50.bufCreated - after50.bufDeleted).toBe(6);
+
+          // Verify WebGL context loss + restore cleanly recreates 6 buffers & 2 programs
+          await page.evaluate(() => {
+               const ext = document.getElementById('gl').getContext('webgl').getExtension('WEBGL_lose_context');
+               if (ext) {
+                    window.__LOST_CTX_EXT = ext;
+                    ext.loseContext();
+               }
+          });
+          await page.waitForTimeout(100);
+          await page.evaluate(() => {
+               if (window.__LOST_CTX_EXT) window.__LOST_CTX_EXT.restoreContext();
+          });
+          await page.waitForFunction(() => window.__GL_LEAK_SPY.contextsRestored >= 1 && window.__GL_LEAK_SPY.liveBufs.size === 6);
+
+          // Page teardown disposes remaining GPU handles down to zero
+          await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+          const afterDestroy = await page.evaluate(() => ({
+               liveBufs: window.__GL_LEAK_SPY.liveBufs.size,
+               liveProgs: window.__GL_LEAK_SPY.liveProgs.size
+          }));
+          expect(afterDestroy.liveBufs).toBe(0);
+          expect(afterDestroy.liveProgs).toBe(0);
+          expect(errors).toEqual([]);
+     });
 });
 
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {
