@@ -18,10 +18,12 @@
 
 | Browser / Platform | WebGL Renderer Used in Run | Core Suite Result | Notes |
 |---|---|---|---|
-| **Chromium / Google Chrome `158` (Windows)** | `ANGLE Vulkan SwiftShader` (`isSoftwareRasterizer: true`) | `axe-a11y` (`10/10` passed), `Responsive Viewport Sweep` (`7/7` passed) | Default verification engine; zero CSP or console errors |
+| **Chromium / Chrome `158` (Desktop `1280×800`)** | `ANGLE Vulkan SwiftShader` (`isSoftwareRasterizer: true`) | Full E2E (`54/54`) + `cross-browser.spec.js` (`21/21`) | Default desktop verification engine; zero CSP or console errors |
+| **Mobile Chromium (`Pixel 5`, `393×851` Touch)** | `ANGLE Vulkan SwiftShader` (`isSoftwareRasterizer: true`) | `cross-browser.spec.js` (`21/21`) | Playwright mobile viewport & touch emulation; zero errors |
+| **Mozilla Firefox `159.0` (`playwright v1572`, Windows)** | `ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_5_0 ps_5_0), or similar` | `cross-browser.spec.js` (`21/21`) | Passed WebGL1, shaders, 17 species, storage, `#v=2` shares, reduced motion & context loss cleanly (requires host temp profile outside sandbox) |
+| **Playwright WebKit `27.2` (`playwright v2388`, Windows)** | `Apple GPU` (Playwright Windows GL wrapper) | `cross-browser.spec.js` (`21/21`) | Passed all 21 smoke checks cleanly; does not replace native macOS/iOS Safari testing |
 | **Microsoft Edge (Windows, `msedge` channel)** | — | **Not run (launch failure)** | Headless `msedge.exe` exited on launch (`Crashpad TransactNamedPipe 0x6D`) in this Windows environment |
-| **Mozilla Firefox (Desktop)** | — | **Not run** | Firefox binary is not installed in this Windows test environment |
-| **Apple Safari (macOS) / iOS Safari** | — | **Not run** | Requires macOS/iOS host (Playwright WebKit on Windows is excluded and does not emulate iOS Safari WebGL/audio policies) |
+| **Apple Safari (macOS) / iOS Safari** | — | **Not run** | Requires macOS/iOS hardware (Playwright Windows WebKit does not emulate iOS Safari WebAudio/touch GPU constraints) |
 | **Android Chrome (Physical Hardware)** | — | **Not run** | No physical Android smartphone attached to test environment |
 
 ---

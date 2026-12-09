@@ -7,10 +7,9 @@ on:
     branches: [main]
 
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -30,16 +29,42 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+  e2e:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - name: Run Playwright E2E suite
-        run: npm run test:e2e
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser engine
+        run: npx playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Run Playwright E2E suite (Chromium Desktop + Mobile)
+        if: matrix.engine == 'chromium'
+        run: node scripts/run-e2e.mjs --project=chromium --project=mobile-chromium
+
+      - name: Run Playwright Smoke Suite (Firefox / WebKit)
+        if: matrix.engine != 'chromium'
+        run: node scripts/run-e2e.mjs --project=${{ matrix.engine }}
 
       - name: Upload Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.engine }}
           path: playwright-report/
           retention-days: 7
