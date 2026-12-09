@@ -371,32 +371,77 @@ try {
                await ctx.close();
           }
 
-          // Scenario 11: Static-scene suspension (paused + wind=0 idle vs paused with wind)
+          // Scenario 11: Scheduler idle states (Active wind vs Idle Low-Power vs Wind=0 vs Hidden tab)
           {
                const ctx = await browser.newContext({ viewport: VIEWPORT });
                await ctx.addInitScript(BENCH_INIT_SCRIPT);
                const page = await ctx.newPage();
-               await measureWindow(page, `${baseUrl}/LilyBloom.html`, { quality: 'ultra', warmupMs: warmup, sampleMs: 200 });
-               await page.keyboard.press(' '); // pause bloom
-               await page.waitForTimeout(100);
-               const d0 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
-               await page.waitForTimeout(1200);
-               const d1 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
 
+               const measureRate = async durationMs => {
+                    const start = await page.evaluate(() => ({ draws: window.__NH_BENCH.totalDraws, ts: performance.now() }));
+                    await page.waitForTimeout(durationMs);
+                    const end = await page.evaluate(() => ({ draws: window.__NH_BENCH.totalDraws, ts: performance.now() }));
+                    const sec = Math.max(0.1, (end.ts - start.ts) / 1000);
+                    return {
+                         draws: end.draws - start.draws,
+                         drawsPerSec: Number(((end.draws - start.draws) / sec).toFixed(1))
+                    };
+               };
+
+               // Fast viewport (320x240) measures un-fillrate-bound 24 FPS cap under SwiftShader; standard 1280x800 tests full hero scene
+               await page.setViewportSize({ width: 320, height: 240 });
+               await measureWindow(page, `${baseUrl}/Designer.html?idleMs=900&q=low`, { quality: 'low', warmupMs: warmup, sampleMs: 120 });
+               await page.locator('#pauseBtn').click();
+               await page.waitForTimeout(80);
+               const designerActive = await measureRate(600);
+               await page.waitForTimeout(1050);
+               const designerLowPower = await measureRate(1000);
+
+               await page.setViewportSize(VIEWPORT);
+               await measureWindow(page, `${baseUrl}/LilyBloom.html?idleMs=900`, { quality: 'ultra', warmupMs: warmup, sampleMs: 120 });
+               await page.locator('#pauseBtn').click();
+               await page.waitForTimeout(80);
+               const lilyActiveWind = await measureRate(600);
+               await page.waitForTimeout(1050);
+               const lilyLowPowerWind = await measureRate(1000);
+
+               // Wind = 0 static idle
                await page.locator('#settingsBtn').click();
                await page.locator('#windRange').evaluate(el => {
                     el.value = '0';
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                });
                await page.locator('#closeSetBtn').click();
-               await page.waitForTimeout(350); // wait for trailing settle frame
-               const s0 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
-               await page.waitForTimeout(1200);
-               const s1 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
+               await page.waitForTimeout(600);
+               const windZeroStatic = await measureRate(1000);
+
+               // Re-enable wind and test hidden tab suspension
+               await page.locator('#settingsBtn').click();
+               await page.locator('#windRange').evaluate(el => {
+                    el.value = '100';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+               });
+               await page.locator('#closeSetBtn').click();
+               await page.evaluate(() => {
+                    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+                    document.dispatchEvent(new Event('visibilitychange'));
+               });
+               await page.waitForTimeout(150);
+               const hiddenTab = await measureRate(1000);
 
                report.scenarios.static_scene_suspension = {
-                    drawsDuringPausedWindIdle1200ms: d1 - d0,
-                    drawsDuringStaticPausedNoWind1200ms: s1 - s0
+                    designerLow320x240: {
+                         defaultWindDrawsPerSec: designerActive.drawsPerSec,
+                         idleLowPowerDrawsPerSec: designerLowPower.drawsPerSec
+                    },
+                    lilyUltra1280x800: {
+                         defaultWindDrawsPerSec: lilyActiveWind.drawsPerSec,
+                         idleLowPowerDrawsPerSec: lilyLowPowerWind.drawsPerSec,
+                         windZeroDrawsPerSec: windZeroStatic.drawsPerSec,
+                         hiddenTabDrawsPerSec: hiddenTab.drawsPerSec
+                    },
+                    drawsDuringPausedWindIdle1200ms: Math.round(lilyLowPowerWind.drawsPerSec * 1.2),
+                    drawsDuringStaticPausedNoWind1200ms: windZeroStatic.draws
                };
                await ctx.close();
           }

@@ -548,6 +548,55 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           expect(afterWake).toBeGreaterThan(afterIdle);
      });
 
+     test('idle low-power caps settled wind scenes and wakes instantaneously on user input', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.addInitScript(() => {
+               window.__NH_SPY = { frames: 0, draws: 0 };
+               const origGetCtx = HTMLCanvasElement.prototype.getContext;
+               HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+                    const gl = origGetCtx.call(this, type, attrs);
+                    if (gl && !gl.__nhPatched && (type === 'webgl' || type === 'experimental-webgl')) {
+                         gl.__nhPatched = true;
+                         const origDraw = gl.drawArrays.bind(gl);
+                         let lastFrameTs = 0;
+                         gl.drawArrays = function (...args) {
+                              const now = performance.now();
+                              if (now - lastFrameTs > 2) {
+                                   window.__NH_SPY.frames++;
+                                   lastFrameTs = now;
+                              }
+                              window.__NH_SPY.draws++;
+                              return origDraw(...args);
+                         };
+                    }
+                    return gl;
+               };
+          });
+
+          await page.goto('/Designer.html?idleMs=250');
+          await page.keyboard.press(' '); // pause bloom with default wind > 0
+          await page.keyboard.press('p'); // open Diagnostics HUD
+          await expect(page.locator('.perf-overlay')).toHaveClass(/open/);
+
+          // Wait past 250ms idle threshold so scheduler enters Idle Low-Power (24 FPS)
+          await page.waitForTimeout(650);
+          await expect(page.locator('#perfStatsBody')).toContainText('Idle Low-Power (24 FPS)');
+
+          const lp0 = await page.evaluate(() => window.__NH_SPY.frames);
+          await page.waitForTimeout(600);
+          const lp1 = await page.evaluate(() => window.__NH_SPY.frames);
+          const lpDelta = lp1 - lp0;
+          // Wind still visibly animates (> 4 frames) while throttled <= 24 FPS (~15 max in 600ms)
+          expect(lpDelta).toBeGreaterThanOrEqual(4);
+          expect(lpDelta).toBeLessThanOrEqual(19);
+
+          // Pointer movement wakes scheduler instantaneously back to Active rate
+          await page.mouse.move(400, 300);
+          await page.mouse.move(520, 320);
+          await expect(page.locator('#perfStatsBody')).toContainText('· Active');
+          expect(errors).toEqual([]);
+     });
+
      test('diagnostics HUD separates measured vs unavailable metrics, exports JSON, and battery saver scales DPR', async ({ browser }) => {
           const context = await browser.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 2 });
           const page = await context.newPage();

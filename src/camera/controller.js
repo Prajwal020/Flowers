@@ -75,6 +75,7 @@ export function createCameraController({
           const { W, H } = getViewportSize();
           const nx = (e.clientX / W) * 2 - 1;
           const ny = (e.clientY / H) * 2 - 1;
+          const movedEnough = Math.abs(nx - mouse.tx) + Math.abs(ny - mouse.ty) > 0.002;
           mouse.vx = clamp(mouse.vx + (nx - mouse.tx) * 2.8, -1.6, 1.6);
           mouse.vy = clamp(mouse.vy + (ny - mouse.ty) * 2.8, -1.6, 1.6);
           mouse.tx = nx;
@@ -87,6 +88,7 @@ export function createCameraController({
                orbit.lx = e.clientX;
                orbit.ly = e.clientY;
           }
+          if ((orbit.dragging || movedEnough) && onInteract) onInteract();
      }, sigOpt);
 
      const endPointer = e => {

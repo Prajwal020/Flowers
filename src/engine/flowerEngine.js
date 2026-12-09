@@ -14,7 +14,7 @@ import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
 import { createResourceTracker, createBoundedSceneCache } from '../webgl/resources.js';
 import { createBloomController } from './bloomController.js';
-import { createRenderScheduler } from './scheduler.js';
+import { createRenderScheduler, DEFAULT_IDLE_LOW_POWER_MS } from './scheduler.js';
 import { createCameraController, rotationMatrixInto } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
 import { createFocusTrap } from '../ui/focusTrap.js';
@@ -253,7 +253,7 @@ export function initFlower(cfg) {
           ui.dock.classList.add('active');
           resources.clearTrackedTimeout(idleTimer);
           idleTimer = resources.scheduleTimeout(() => ui.dock.classList.remove('active'), 3800);
-          if (scheduler) scheduler.requestDirtyFrame();
+          if (scheduler) scheduler.noteActivity();
      }
      wakeDock();
 
@@ -333,7 +333,7 @@ export function initFlower(cfg) {
                ui.qualBtns[k].classList.toggle('active', k === qKey);
                ui.qualBtns[k].setAttribute('aria-pressed', k === qKey ? 'true' : 'false');
           });
-          if (scheduler) scheduler.requestDirtyFrame();
+          if (scheduler) scheduler.noteActivity();
           const spec = perfMgr.getSpec();
           notify(`Quality: ${qKey === 'auto' ? 'Auto (' + spec.label + ')' : spec.label}`);
      }
@@ -363,7 +363,7 @@ export function initFlower(cfg) {
           prefs.fpsCap = [0, 30, 60].includes(Number(fKey)) ? Number(fKey) : 60;
           savePrefs(prefs);
           syncCapAndBatteryUI();
-          if (scheduler) scheduler.requestDirtyFrame();
+          if (scheduler) scheduler.noteActivity();
           if (prefs.perfOpen) updatePerfHUD();
           notify(`Frame cap: ${prefs.fpsCap === 0 ? 'Native' : prefs.fpsCap + ' FPS'}`);
      }
@@ -373,7 +373,7 @@ export function initFlower(cfg) {
           savePrefs(prefs);
           resize();
           syncCapAndBatteryUI();
-          if (scheduler) scheduler.requestDirtyFrame();
+          if (scheduler) scheduler.noteActivity();
           if (prefs.perfOpen) updatePerfHUD();
           notify(`Battery Saver: ${prefs.batterySaver ? 'On (30 FPS, 1× DPR)' : 'Off'}`);
      }
@@ -526,6 +526,7 @@ export function initFlower(cfg) {
      addEventListener('keydown', e => {
           const tag = document.activeElement && document.activeElement.tagName;
           if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+          if (scheduler) scheduler.noteActivity();
 
           if (e.key === ' ') { ui.pauseBtn.click(); e.preventDefault(); }
           else if (e.key === 'r' || e.key === 'R') triggerBloom();
@@ -855,7 +856,7 @@ export function initFlower(cfg) {
                `[Unavailable] GPU Timer: ${d.gpuTimerStatus}`;
      }
 
-     function runFrame(dt, now) {
+     function runFrame(dt, now, meta = {}) {
           if (contextLost || document.hidden || canvasOffscreen) return;
 
           const { t, bloom } = bloomCtrl.step(dt * (prefs.bloomSpeed ?? 1.0));
@@ -887,15 +888,21 @@ export function initFlower(cfg) {
 
           lastFrameStats = renderScene({ transparent: false });
 
-          const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden });
-          if (winDone && prefs.perfOpen && B) {
+          const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden, idle: Boolean(meta && meta.lowPower) });
+          if ((winDone || (meta && meta.modeChanged)) && prefs.perfOpen && B) {
                updatePerfHUD();
           }
      }
 
+     const rawIdleMs = Number(initParams.get('idleMs'));
+     const idleLowPowerMs = Number.isFinite(rawIdleMs) && rawIdleMs >= 50 && rawIdleMs <= 60000
+          ? rawIdleMs
+          : DEFAULT_IDLE_LOW_POWER_MS;
+
      scheduler = createRenderScheduler({
           onFrame: runFrame,
           getFpsCap: () => perfMgr.getTargetFps(),
+          idleLowPowerMs,
           getActivityState: () => {
                const st = bloomCtrl.getState();
                return {
@@ -957,6 +964,8 @@ export function initFlower(cfg) {
           getQualityMode: () => prefs.quality,
           getCanvas: () => cv,
           getSchedulerState: () => (scheduler ? scheduler.getStateLabel() : 'none'),
+          getSchedulerMode: () => (scheduler ? scheduler.getMode() : 'none'),
+          noteActivity: () => { if (scheduler) scheduler.noteActivity(); },
           requestDirtyFrame: () => { if (scheduler) scheduler.requestDirtyFrame(); }
      };
 
