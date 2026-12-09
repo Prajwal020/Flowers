@@ -1,5 +1,6 @@
 /**
- * @fileoverview Bounded high-resolution PNG, transparent-alpha PNG, greeting card PNG, and native WebM export utilities.
+ * @fileoverview Bounded high-resolution PNG, transparent-alpha PNG, greeting card PNG,
+ * and native WebM export utilities designed for `preserveDrawingBuffer: false`.
  */
 
 export const EXPORT_PRESETS = [
@@ -44,6 +45,30 @@ export function computeSafeExportDimensions(reqW, reqH, maxRenderSize = 4096) {
      return { w, h, clamped };
 }
 
+/**
+ * Validates requested export resolution strictly against device WebGL caps and suggests largest supported size.
+ */
+export function validateExportSize(reqW, reqH, maxEdge) {
+     const safeCap = Math.max(512, Math.trunc(Number(maxEdge) || 4096));
+     const w = Math.max(1, Math.round(Number(reqW) || 0));
+     const h = Math.max(1, Math.round(Number(reqH) || 0));
+     if (!Number.isFinite(w) || !Number.isFinite(h) || w < 64 || h < 64) {
+          return { ok: false, suggestedW: 1080, suggestedH: 1080, message: 'Requested export dimensions are invalid.' };
+     }
+     if (Math.max(w, h) > safeCap) {
+          const s = safeCap / Math.max(w, h);
+          const suggestedW = Math.max(64, Math.round(w * s));
+          const suggestedH = Math.max(64, Math.round(h * s));
+          return {
+               ok: false,
+               suggestedW,
+               suggestedH,
+               message: `Requested ${w}×${h} exceeds GPU limit (${safeCap}px). Largest supported size at this aspect is ${suggestedW}×${suggestedH}.`
+          };
+     }
+     return { ok: true, w, h };
+}
+
 function triggerBlobDownload(blob, filename) {
      const url = URL.createObjectURL(blob);
      const a = document.createElement('a');
@@ -55,28 +80,31 @@ function triggerBlobDownload(blob, filename) {
      setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function canvasToBlobAsync(cv, type = 'image/png') {
-     return new Promise((resolve, reject) => {
-          if (cv.toBlob) {
-               cv.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Canvas encoding returned empty blob'))), type);
-          } else {
-               try {
-                    const dataUrl = cv.toDataURL(type);
-                    fetch(dataUrl).then(r => r.blob()).then(resolve, reject);
-               } catch (err) {
-                    reject(err);
-               }
-          }
-     });
+function dataUrlToBlobSync(dataUrl) {
+     const parts = dataUrl.split(',');
+     const bin = atob(parts[1] || '');
+     const bytes = new Uint8Array(bin.length);
+     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+     return new Blob([bytes], { type: 'image/png' });
+}
+
+/**
+ * Synchronously captures rendered WebGL canvas cleanly (compatible with preserveDrawingBuffer: false).
+ */
+function captureCanvasPngBlobSync(cv) {
+     const dataUrl = cv.toDataURL('image/png');
+     return dataUrlToBlobSync(dataUrl);
 }
 
 /**
  * Exports a high-resolution PNG (opaque, transparent alpha, or framed greeting card),
- * always restoring original WebGL viewport state afterward.
+ * rejecting oversized requests cleanly and always restoring viewport, quality, and animation state.
  */
 export async function exportPngSnapshot({
      engine,
      presetId = 'viewport',
+     requestedWidth = null,
+     requestedHeight = null,
      transparent = false,
      greetingCard = false,
      cardTitle = '',
@@ -86,16 +114,24 @@ export async function exportPngSnapshot({
 }) {
      const preset = EXPORT_PRESETS.find(p => p.id === presetId) || EXPORT_PRESETS[0];
      const glCanvas = engine.getCanvas();
-     const targetW = preset.w > 0 ? preset.w : Math.max(720, glCanvas.width);
-     const targetH = preset.h > 0 ? preset.h : Math.max(720, glCanvas.height);
+     const targetW = requestedWidth || (preset.w > 0 ? preset.w : Math.max(720, glCanvas.width));
+     const targetH = requestedHeight || (preset.h > 0 ? preset.h : Math.max(720, glCanvas.height));
      const maxEdge = engine.getMaxRenderSize();
-     const { w, h, clamped } = computeSafeExportDimensions(targetW, targetH, maxEdge);
 
-     engine.renderForExport({ width: w, height: h, transparent: transparent && !greetingCard });
+     const check = validateExportSize(targetW, targetH, maxEdge);
+     if (!check.ok) {
+          throw new Error(check.message);
+     }
+     const { w, h } = check;
+
+     const wasPaused = engine.bloomCtrl ? engine.bloomCtrl.getState().paused : false;
+     const prevQuality = engine.getQualityMode ? engine.getQualityMode() : null;
      let blob = null;
+
      try {
+          engine.renderForExport({ width: w, height: h, transparent: transparent && !greetingCard });
           if (!greetingCard) {
-               blob = await canvasToBlobAsync(glCanvas, 'image/png');
+               blob = captureCanvasPngBlobSync(glCanvas);
           } else {
                const outCv = document.createElement('canvas');
                outCv.width = w;
@@ -103,7 +139,6 @@ export async function exportPngSnapshot({
                const ctx = outCv.getContext('2d');
                ctx.drawImage(glCanvas, 0, 0, w, h);
 
-               // Botanical passe-partout dark frame & vignette
                const pad = Math.round(Math.min(w, h) * 0.045);
                ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
                ctx.lineWidth = Math.max(1.5, w * 0.0014);
@@ -129,16 +164,26 @@ export async function exportPngSnapshot({
                     ctx.fillText((cardMessage || cardSub).slice(0, 88), w * 0.5, h - textPad - Math.round(titlePx * 0.45));
                }
 
-               blob = await canvasToBlobAsync(outCv, 'image/png');
+               blob = await new Promise((resolve, reject) => {
+                    if (outCv.toBlob) outCv.toBlob(b => (b ? resolve(b) : reject(new Error('Encoding failed'))), 'image/png');
+                    else resolve(dataUrlToBlobSync(outCv.toDataURL('image/png')));
+               });
           }
      } finally {
           engine.restoreCanvasSize();
+          if (prevQuality && engine.setQuality && engine.getQualityMode?.() !== prevQuality) {
+               engine.setQuality(prevQuality);
+          }
+          if (engine.bloomCtrl && engine.bloomCtrl.getState().paused !== wasPaused) {
+               engine.bloomCtrl.togglePause();
+          }
+          engine.requestDirtyFrame?.();
      }
 
      const suffix = greetingCard ? 'card' : (transparent ? 'transparent' : preset.id);
      const safeBase = filenameBase.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
      triggerBlobDownload(blob, `${safeBase}-${suffix}-${w}x${h}.png`);
-     return { w, h, clamped };
+     return { w, h, clamped: false };
 }
 
 /**
@@ -159,6 +204,8 @@ export function startWebmRecording({
      }
 
      const cv = engine.getCanvas();
+     const wasPaused = engine.bloomCtrl ? engine.bloomCtrl.getState().paused : false;
+     const prevQuality = engine.getQualityMode ? engine.getQualityMode() : null;
      const origAspect = cv.width / Math.max(1, cv.height);
      const recEdge = Math.min(1280, Math.max(640, Math.max(cv.width, cv.height)));
      const recW = origAspect >= 1 ? recEdge : Math.max(480, Math.round(recEdge * origAspect));
@@ -179,7 +226,17 @@ export function startWebmRecording({
           clearTimeout(timerId);
           clearInterval(tickId);
           engine.restoreCanvasSize();
-          if (stream) stream.getTracks().forEach(t => t.stop());
+          if (prevQuality && engine.setQuality && engine.getQualityMode?.() !== prevQuality) {
+               engine.setQuality(prevQuality);
+          }
+          if (engine.bloomCtrl && engine.bloomCtrl.getState().paused !== wasPaused) {
+               engine.bloomCtrl.togglePause();
+          }
+          engine.requestDirtyFrame?.();
+          if (stream) {
+               stream.getTracks().forEach(t => t.stop());
+               stream = null;
+          }
      };
 
      try {

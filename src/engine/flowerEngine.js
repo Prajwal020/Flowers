@@ -39,7 +39,7 @@ export function initFlower(cfg) {
 
      let gl = null;
      try {
-          const glOpts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true };
+          const glOpts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false };
           gl = cv.getContext('webgl', glOpts)
                || cv.getContext('experimental-webgl', glOpts);
      } catch (_) { gl = null; }
@@ -543,10 +543,16 @@ export function initFlower(cfg) {
 
      ui.snapBtn.addEventListener('click', () => {
           try {
+               // Render explicitly right before readback since preserveDrawingBuffer is false
+               renderScene({ transparent: false });
+               gl.finish();
+               const dataUrl = cv.toDataURL('image/png');
                const a = document.createElement('a');
                a.download = `${cfg.slug}-${currentPalette.name.toLowerCase().replace(/\s+/g, '-')}.png`;
-               a.href = cv.toDataURL('image/png');
+               a.href = dataUrl;
+               document.body.appendChild(a);
                a.click();
+               a.remove();
                notify('Snapshot saved');
           } catch (_) {
                notify('Could not export snapshot');
@@ -894,14 +900,16 @@ export function initFlower(cfg) {
 
      function getMaxRenderSize() {
           if (!gl) return 2048;
+          const tx = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
           const rb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
           const vd = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096, 4096];
-          return Math.max(512, Math.min(4096, rb, vd[0], vd[1]));
+          return Math.max(512, Math.min(4096, tx, rb, vd[0], vd[1]));
      }
 
      const engineApi = {
-          destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme,
+          destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme, setQuality,
           rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
+          getQualityMode: () => prefs.quality,
           getCanvas: () => cv,
           getSchedulerState: () => (scheduler ? scheduler.getStateLabel() : 'none'),
           requestDirtyFrame: () => { if (scheduler) scheduler.requestDirtyFrame(); }
@@ -921,11 +929,11 @@ export function initFlower(cfg) {
                     cardMessage: ui.eCardInput.value.trim(),
                     filenameBase: `${cfg.slug}-${currentPalette.name}`
                });
-               ui.exportStatus.textContent = `Saved ${res.w}×${res.h} PNG${res.clamped ? ' (clamped to GPU max)' : ''}.`;
+               ui.exportStatus.textContent = `Saved ${res.w}×${res.h} PNG.`;
                notify(`Exported ${res.w}×${res.h} PNG`);
-          } catch (_) {
-               ui.exportStatus.textContent = 'PNG export failed on this device resolution.';
-               notify('PNG export failed');
+          } catch (err) {
+               ui.exportStatus.textContent = (err && err.message) || 'PNG export failed on this device resolution.';
+               notify('Export size unsupported');
           } finally {
                ui.exportPngBtn.disabled = false;
           }

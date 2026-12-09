@@ -25,7 +25,7 @@ import {
      saveGardenEntry,
      deleteAllLocalData
 } from '../../src/storage/collections.js';
-import { computeSafeExportDimensions } from '../../src/export/mediaExporter.js';
+import { computeSafeExportDimensions, validateExportSize, exportPngSnapshot } from '../../src/export/mediaExporter.js';
 
 function createMemoryStorage() {
      const map = new Map();
@@ -158,4 +158,35 @@ test('computeSafeExportDimensions preserves aspect ratio within GPU renderbuffer
      assert.equal(exactPortrait.w, 1080);
      assert.equal(exactPortrait.h, 1920);
      assert.equal(exactPortrait.clamped, false);
+
+     const rejected = validateExportSize(8192, 4320, 4096);
+     assert.equal(rejected.ok, false);
+     assert.equal(rejected.suggestedW, 4096);
+     assert.equal(rejected.suggestedH, 2160);
+     assert.ok(rejected.message.includes('4096px'));
+});
+
+test('exportPngSnapshot restores canvas size, quality mode, and paused animation state even on failure', async () => {
+     let restored = false;
+     let dirtyRequested = 0;
+     let qualityMode = 'ultra';
+     let paused = true;
+     const fakeEngine = {
+          getCanvas: () => ({ width: 800, height: 600, toDataURL: () => { throw new Error('Simulated GPU readback failure'); } }),
+          getMaxRenderSize: () => 2048,
+          getQualityMode: () => qualityMode,
+          setQuality: q => { qualityMode = q; },
+          bloomCtrl: { getState: () => ({ paused }), togglePause: () => { paused = !paused; } },
+          renderForExport: () => { paused = false; },
+          restoreCanvasSize: () => { restored = true; },
+          requestDirtyFrame: () => { dirtyRequested++; }
+     };
+
+     await assert.rejects(() => exportPngSnapshot({ engine: fakeEngine, presetId: 'square' }), /Simulated GPU/);
+     assert.equal(restored, true);
+     assert.equal(paused, true);
+     assert.equal(qualityMode, 'ultra');
+     assert.equal(dirtyRequested, 1);
+
+     await assert.rejects(() => exportPngSnapshot({ engine: fakeEngine, requestedWidth: 4096, requestedHeight: 4096 }), /exceeds GPU limit/);
 });

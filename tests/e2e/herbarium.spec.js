@@ -1,5 +1,66 @@
+import zlib from 'node:zlib';
 import { test, expect } from '@playwright/test';
 import { SPECIES_CATALOG } from '../../src/species/registry.js';
+
+function decodePngRgbaStats(pngBuf) {
+     let off = 8;
+     let w = 0, h = 0, colorType = 6;
+     const idats = [];
+     while (off < pngBuf.length) {
+          const len = pngBuf.readUInt32BE(off);
+          const type = pngBuf.toString('ascii', off + 4, off + 8);
+          const data = pngBuf.subarray(off + 8, off + 8 + len);
+          if (type === 'IHDR') {
+               w = data.readUInt32BE(0);
+               h = data.readUInt32BE(4);
+               colorType = data[9];
+          } else if (type === 'IDAT') {
+               idats.push(data);
+          } else if (type === 'IEND') {
+               break;
+          }
+          off += 12 + len;
+     }
+     const bpp = colorType === 6 ? 4 : 3;
+     const stride = w * bpp;
+     const raw = zlib.inflateSync(Buffer.concat(idats));
+     const prev = new Uint8Array(stride);
+     const cur = new Uint8Array(stride);
+     let lit = 0, rSum = 0, gSum = 0, bSum = 0;
+
+     const paeth = (a, b, c) => {
+          const p = a + b - c;
+          const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+          return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+     };
+
+     for (let y = 0; y < h; y++) {
+          const rowStart = y * (stride + 1);
+          const filter = raw[rowStart];
+          for (let x = 0; x < stride; x++) {
+               const v = raw[rowStart + 1 + x];
+               const left = x >= bpp ? cur[x - bpp] : 0;
+               const up = prev[x];
+               const upLeft = x >= bpp ? prev[x - bpp] : 0;
+               cur[x] = (filter === 0 ? v
+                    : filter === 1 ? (v + left)
+                    : filter === 2 ? (v + up)
+                    : filter === 3 ? (v + ((left + up) >> 1))
+                    : (v + paeth(left, up, upLeft))) & 0xff;
+          }
+          for (let x = 0; x < stride; x += bpp) {
+               const r = cur[x], g = cur[x + 1], b = cur[x + 2];
+               if (r + g + b > 24) {
+                    lit++;
+                    rSum += r;
+                    gSum += g;
+                    bSum += b;
+               }
+          }
+          prev.set(cur);
+     }
+     return { nonZero: lit, rMean: rSum / Math.max(1, lit), gMean: gSum / Math.max(1, lit), bMean: bSum / Math.max(1, lit) };
+}
 
 function trackErrors(page) {
      const errors = [];
@@ -11,21 +72,20 @@ function trackErrors(page) {
 }
 
 async function sampleRenderedPixels(page) {
-     return page.evaluate(() => {
+     const dims = await page.evaluate(() => {
           const glCanvas = document.getElementById('gl');
-          if (!glCanvas || !glCanvas.width || !glCanvas.height) return { nonZero: 0, width: 0, height: 0 };
-          const probe = document.createElement('canvas');
-          probe.width = 64;
-          probe.height = 64;
-          const ctx = probe.getContext('2d');
-          ctx.drawImage(glCanvas, 0, 0, 64, 64);
-          const data = ctx.getImageData(0, 0, 64, 64).data;
-          let nonZero = 0;
-          for (let i = 0; i < data.length; i += 4) {
-               if (data[i] > 6 || data[i + 1] > 6 || data[i + 2] > 6) nonZero++;
-          }
-          return { nonZero, width: glCanvas.width, height: glCanvas.height };
+          const vp = { w: window.innerWidth, h: window.innerHeight };
+          return { width: glCanvas?.width || 0, height: glCanvas?.height || 0, vp };
      });
+     if (!dims.width || !dims.height) return { nonZero: 0, width: 0, height: 0 };
+     // Capture central floral viewport slice directly from compositor (works with preserveDrawingBuffer: false)
+     const clipW = Math.min(240, Math.round(dims.vp.w * 0.45));
+     const clipH = Math.min(240, Math.round(dims.vp.h * 0.45));
+     const clipX = Math.max(0, Math.round((dims.vp.w - clipW) * 0.42));
+     const clipY = Math.max(0, Math.round((dims.vp.h - clipH) * 0.44));
+     const png = await page.screenshot({ clip: { x: clipX, y: clipY, width: clipW, height: clipH } });
+     const stats = decodePngRgbaStats(png);
+     return { ...stats, width: dims.width, height: dims.height };
 }
 
 test.describe('Gallery Navigation & Filtering', () => {
@@ -395,32 +455,19 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                     el.dispatchEvent(new Event('change', { bubbles: true }));
                });
-               await page.waitForTimeout(180);
-               return page.evaluate(() => {
-                    const glCanvas = document.getElementById('gl');
-                    const probe = document.createElement('canvas');
-                    probe.width = 32;
-                    probe.height = 32;
-                    const ctx = probe.getContext('2d');
-                    ctx.drawImage(glCanvas, 0, 0, 32, 32);
-                    const data = ctx.getImageData(0, 0, 32, 32).data;
-                    let lit = 0, rSum = 0, gSum = 0, bSum = 0;
-                    for (let i = 0; i < data.length; i += 4) {
-                         if (data[i] + data[i + 1] + data[i + 2] > 24) {
-                              lit++;
-                              rSum += data[i];
-                              gSum += data[i + 1];
-                              bSum += data[i + 2];
-                         }
-                    }
-                    return { lit, rMean: rSum / Math.max(1, lit), gMean: gSum / Math.max(1, lit), bMean: bSum / Math.max(1, lit) };
+               await page.evaluate(() => {
+                    const hud = document.getElementById('hud');
+                    if (hud) hud.style.visibility = 'hidden';
                });
+               await page.waitForTimeout(220);
+               const png = await page.screenshot({ clip: { x: 200, y: 120, width: 400, height: 360 } });
+               return decodePngRgbaStats(png);
           };
 
           const sigA = await captureSig();
           const sigB = await captureSig();
-          expect(sigA.lit).toBeGreaterThan(25);
-          expect(Math.abs(sigA.lit - sigB.lit)).toBeLessThan(sigA.lit * 0.25);
+          expect(sigA.nonZero).toBeGreaterThan(200);
+          expect(Math.abs(sigA.nonZero - sigB.nonZero)).toBeLessThan(sigA.nonZero * 0.25);
           expect(sigA.rMean).toBeGreaterThan(sigA.bMean * 0.9); // Crimson-pink dominant hue on Stargazer
      });
 
