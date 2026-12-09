@@ -50,7 +50,7 @@
                z-index: 20;
                display: flex;
                align-items: center;
-               gap: 10px;
+               gap: 8px;
                padding: 8px 14px;
                border-radius: 999px;
                background: rgba(12, 11, 16, 0.72);
@@ -61,7 +61,7 @@
                max-width: calc(100vw - 24px);
                flex-wrap: wrap;
                justify-content: center;
-               opacity: 0.82;
+               opacity: 0.86;
                transition: opacity 0.3s ease;
           }
 
@@ -73,8 +73,8 @@
                font-size: 11px;
                letter-spacing: 0.12em;
                text-transform: uppercase;
-               color: rgba(255, 246, 249, 0.88);
-               padding: 0 6px;
+               color: rgba(255, 246, 249, 0.9);
+               padding: 0 4px;
                white-space: nowrap;
           }
 
@@ -86,7 +86,7 @@
                color: rgba(255, 246, 249, 0.9);
                text-decoration: none;
                font-size: 11px;
-               letter-spacing: 0.06em;
+               letter-spacing: 0.05em;
                padding: 5px 10px;
                border-radius: 999px;
                cursor: pointer;
@@ -98,6 +98,11 @@
           a.btn:hover {
                background: rgba(255, 255, 255, 0.15);
                border-color: rgba(255, 255, 255, 0.28);
+          }
+
+          .btn.on {
+               border-color: rgba(243, 91, 136, 0.65);
+               background: rgba(243, 91, 136, 0.20);
           }
 
           .progress-track {
@@ -115,6 +120,42 @@
                width: 0%;
                background: linear-gradient(90deg, #f35b88, #b894ff);
                transition: width 0.2s linear;
+          }
+
+          .tour-caption {
+               position: fixed;
+               bottom: calc(18px + env(safe-area-inset-bottom));
+               left: 50%;
+               transform: translateX(-50%);
+               z-index: 18;
+               width: min(560px, calc(100vw - 24px));
+               padding: 11px 16px;
+               border-radius: 16px;
+               background: rgba(12, 11, 16, 0.78);
+               border: 1px solid rgba(255, 255, 255, 0.14);
+               backdrop-filter: blur(12px);
+               -webkit-backdrop-filter: blur(12px);
+               text-align: center;
+               display: none;
+               flex-direction: column;
+               gap: 3px;
+               pointer-events: none;
+          }
+
+          .tour-caption.visible {
+               display: flex;
+          }
+
+          .cap-latin {
+               font-size: 11px;
+               font-style: italic;
+               color: #f7a8c2;
+          }
+
+          .cap-text {
+               font-size: 12px;
+               line-height: 1.45;
+               color: rgba(255, 246, 249, 0.86);
           }
 
           @media (max-width: 720px) {
@@ -174,11 +215,21 @@
           <button type="button" class="btn" id="nextBtn" title="Next flower (Right Arrow)">Next →</button>
           <button type="button" class="btn" id="pauseTourBtn" aria-pressed="false" title="Pause / Resume Tour (Space)">Pause Tour</button>
           <button type="button" class="btn" id="speedBtn" title="Cycle dwell time">13s</button>
+          <button type="button" class="btn" id="orderBtn" title="Cycle tour playback: Sequential, Shuffle, Favorites">Order: Seq</button>
+          <button type="button" class="btn" id="atmoTourBtn" title="Sync tour atmosphere">Atmo: Still</button>
+          <button type="button" class="btn on" id="loreToggleBtn" aria-pressed="true" title="Toggle botanical captions (I)">Notes</button>
+          <button type="button" class="btn" id="fullTourBtn" title="Toggle fullscreen (F)">⛶</button>
           <a class="btn" id="openDirect" href="LilyBloom.html">Open Standalone</a>
      </nav>
 
+     <div class="tour-caption visible" id="tourCaption" aria-live="polite">
+          <div class="cap-latin" id="capLatin"></div>
+          <div class="cap-text" id="capText"></div>
+     </div>
+
      <script type="module">
-          import { TOUR_SLIDES as TOUR } from './src/species/registry.js';
+          import { TOUR_SLIDES as ALL_SLIDES } from './src/species/registry.js';
+          import { loadPrefs } from './src/storage/prefs.js';
 
           const stage = document.getElementById('stage');
           const tourInfo = document.getElementById('tourInfo');
@@ -186,33 +237,81 @@
           const progressFill = document.getElementById('progressFill');
           const pauseTourBtn = document.getElementById('pauseTourBtn');
           const speedBtn = document.getElementById('speedBtn');
+          const orderBtn = document.getElementById('orderBtn');
+          const atmoTourBtn = document.getElementById('atmoTourBtn');
+          const loreToggleBtn = document.getElementById('loreToggleBtn');
+          const fullTourBtn = document.getElementById('fullTourBtn');
           const openDirect = document.getElementById('openDirect');
+          const tourCaption = document.getElementById('tourCaption');
+          const capLatin = document.getElementById('capLatin');
+          const capText = document.getElementById('capText');
 
           const reduceQuery = typeof window.matchMedia === 'function'
                ? window.matchMedia('(prefers-reduced-motion: reduce)')
                : { matches: false };
           let reducedMotion = Boolean(reduceQuery.matches);
 
-          const DURATIONS = [13, 18, 26];
+          const DURATIONS = [13, 18, 26, 35];
+          const ORDERS = ['Seq', 'Shuffle', 'Favorites'];
+          const ATMOS = ['Still', 'Fireflies', 'Rain'];
+          const ATMO_KEYS = ['still', 'fireflies', 'rain'];
+
           let durIdx = reducedMotion ? 2 : 0;
+          let orderIdx = 0;
+          let atmoIdx = 0;
+          let showNotes = true;
           speedBtn.textContent = `${DURATIONS[durIdx]}s`;
+
+          let slides = [...ALL_SLIDES];
           let idx = 0;
           let elapsed = 0;
           let paused = false;
           let switching = false;
           let fadeTimerA = 0, fadeTimerB = 0, rafId = 0;
 
+          function rebuildPlaylist() {
+               if (orderIdx === 2) {
+                    const favs = loadPrefs().favorites || [];
+                    const filtered = ALL_SLIDES.filter(s => favs.includes(s.id));
+                    if (filtered.length) {
+                         slides = filtered;
+                    } else {
+                         orderIdx = 0;
+                         orderBtn.textContent = 'Order: Seq';
+                         capLatin.textContent = 'Favorites Empty';
+                         capText.textContent = 'Star any species (♡) from a bloom page to curate a Favorites tour; showing all 17 species.';
+                         slides = [...ALL_SLIDES];
+                    }
+               } else if (orderIdx === 1) {
+                    slides = [...ALL_SLIDES].sort(() => Math.random() - 0.5);
+               } else {
+                    slides = [...ALL_SLIDES];
+               }
+          }
+
+          function renderCaption(item) {
+               if (!item) return;
+               capLatin.textContent = `${item.name} · ${item.latin}`;
+               capText.textContent = item.botany ? `${item.botany.origin} — ${item.botany.symbolism}` : '';
+          }
+
+          function slideUrl(item) {
+               const atmo = ATMO_KEYS[atmoIdx];
+               return `${item.file}?embed=1${atmo !== 'still' ? `&atmo=${atmo}` : ''}`;
+          }
+
           function loadSlide(newIdx) {
-               idx = (newIdx + TOUR.length) % TOUR.length;
-               const item = TOUR[idx];
+               idx = ((newIdx % slides.length) + slides.length) % slides.length;
+               const item = slides[idx];
                switching = true;
                clearTimeout(fadeTimerA);
                clearTimeout(fadeTimerB);
                stage.classList.add('fading');
                fadeTimerA = setTimeout(() => {
-                    stage.src = `${item.file}?embed=1`;
-                    tourInfo.textContent = `Tour ${idx + 1} / ${TOUR.length} · ${item.name}`;
+                    stage.src = slideUrl(item);
+                    tourInfo.textContent = `Tour ${idx + 1} / ${slides.length} · ${item.name}`;
                     openDirect.href = item.file;
+                    renderCaption(item);
                     elapsed = 0;
                     progressFill.style.width = '0%';
                     progressTrack.setAttribute('aria-valuenow', '0');
@@ -234,10 +333,39 @@
                durIdx = (durIdx + 1) % DURATIONS.length;
                speedBtn.textContent = `${DURATIONS[durIdx]}s`;
           });
+          orderBtn.addEventListener('click', () => {
+               orderIdx = (orderIdx + 1) % ORDERS.length;
+               orderBtn.textContent = `Order: ${ORDERS[orderIdx]}`;
+               orderBtn.classList.toggle('on', orderIdx !== 0);
+               rebuildPlaylist();
+               loadSlide(0);
+          });
+          atmoTourBtn.addEventListener('click', () => {
+               atmoIdx = (atmoIdx + 1) % ATMOS.length;
+               atmoTourBtn.textContent = `Atmo: ${ATMOS[atmoIdx]}`;
+               atmoTourBtn.classList.toggle('on', atmoIdx !== 0);
+               try {
+                    stage.contentWindow?.postMessage({ type: 'nh:tour-sync', atmoIdx }, location.origin);
+               } catch (_) {}
+          });
+          loreToggleBtn.addEventListener('click', () => {
+               showNotes = !showNotes;
+               loreToggleBtn.classList.toggle('on', showNotes);
+               loreToggleBtn.setAttribute('aria-pressed', String(showNotes));
+               tourCaption.classList.toggle('visible', showNotes);
+          });
+          fullTourBtn.addEventListener('click', () => {
+               try {
+                    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+                    else document.exitFullscreen?.().catch(() => {});
+               } catch (_) {}
+          });
 
           addEventListener('keydown', e => {
                if (e.key === 'ArrowRight') loadSlide(idx + 1);
                else if (e.key === 'ArrowLeft') loadSlide(idx - 1);
+               else if (e.key === 'i' || e.key === 'I') loreToggleBtn.click();
+               else if (e.key === 'f' || e.key === 'F') fullTourBtn.click();
                else if (e.key === ' ') {
                     const tag = document.activeElement && document.activeElement.tagName;
                     if (tag !== 'BUTTON' && tag !== 'A') {
@@ -247,9 +375,10 @@
                }
           });
 
-          stage.src = `${TOUR[0].file}?embed=1`;
-          tourInfo.textContent = `Tour 1 / ${TOUR.length} · ${TOUR[0].name}`;
-          openDirect.href = TOUR[0].file;
+          stage.src = slideUrl(slides[0]);
+          tourInfo.textContent = `Tour 1 / ${slides.length} · ${slides[0].name}`;
+          openDirect.href = slides[0].file;
+          renderCaption(slides[0]);
 
           let last = performance.now();
           function tick(now) {

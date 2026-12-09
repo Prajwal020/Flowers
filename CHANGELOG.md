@@ -2,6 +2,17 @@
 
 All notable engineering and experience changes to **Nocturne Herbarium** are documented in this file.
 
+## [2.0.0-alpha.3] — Phase 3: Botanical Lore, Bouquet Studio v2, Digital Gifting & Enhanced Tour
+
+### Added
+- Botanical field notes dialog (`Info` / `I` shortcut) across all 17 species (`src/species/registry.js`) detailing native origin, symbolism, flowering traits, and procedural mathematics.
+- Favorites toggling (`♡` / `♥`) synced via `nh_prefs_v1` across specimen HUDs, gallery filter pills (`♥ Favorites`), and `Tour.html` playback modes.
+- Independent atmospheric & display controls (`Wind Flow`, `Atmo Density`, `Petal Glow`, `Bloom Speed`, `Wind Vol`, `Chime Vol`) plus 4 curated presets (`Balanced`, `Calm Mist`, `Breezy Glade`, `Radiant`) driving shader uniforms `uWind`, `uGlow`, and `uAtmoKeep`.
+- Procedural rain-whisper audio synthesis synced smoothly when Atmosphere is set to `Rain`.
+- Advanced Bouquet Studio v2 in `Bouquet.html` & `src/bouquet/composer.js` / `presets.js`: Undo/Redo history, individual stem size/tilt sliders, clone & reorder controls, 8 arrangements (`vase`, `crescent`, `wreath`, `heart`, `minimalist`, `cascade`, `wildflower`, `symmetrical`), 9 occasion presets, local saved bouquets (`nh_saved_bouquets_v1`), and falling gift petal particles.
+- Closed wax-sealed **Envelope Gift Reveal** flow for personalized `#v=2&...&gift=1` recipient links with user-controlled chime/firefly toggles before audio starts.
+- Enhanced `Tour.html` with `Sequential` / `Shuffle` / `Favorites` order modes, synchronized atmosphere toggles (`postMessage` + query params), botanical lore caption bar (`Notes` / `I`), and fullscreen (`F`).
+
 ## [2.0.0-alpha.2] — Phase 2: Engineering Quality & Modularization
 
 ### Added

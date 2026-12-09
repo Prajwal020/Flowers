@@ -255,7 +255,12 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
           return { PTS, HAIR, CONN, POLLEN };
      }
 
-     const picks = stems.map(st => ({ sp: BOUQUET_SPECIES.find(s => s.id === st.id), cIdx: st.c })).filter(x => x.sp);
+     const picks = stems.map(st => ({
+          sp: BOUQUET_SPECIES.find(s => s.id === st.id),
+          cIdx: st.c || 0,
+          scaleMod: Number.isFinite(st.scale) ? Math.max(0.75, Math.min(1.3, st.scale)) : 1.0,
+          rotRad: (Number.isFinite(st.rot) ? Math.max(-45, Math.min(45, st.rot)) : 0) * Math.PI / 180
+     })).filter(x => x.sp);
      const n = picks.length || 1;
      const root = [0.0, -2.05, -0.15];
 
@@ -283,6 +288,35 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                const ang = (frac - 0.5) * 2.2;
                pos = [Math.sin(ang) * 1.05, 0.65 - Math.abs(ang) * 0.55, Math.cos(ang) * 0.25];
                ax = norm([Math.sin(ang) * 0.55, 0.18, 0.82]);
+          } else if (arrangement === 'heart') {
+               const th = (frac - 0.5) * 2.55;
+               const hx = 1.05 * Math.sin(th) * Math.sin(th) * Math.sin(th) + Math.sin(th) * 0.58;
+               const hy = 0.62 * Math.cos(th) - 0.22 * Math.cos(2 * th) + 0.22;
+               pos = [hx * 0.65, hy, 0.14 - Math.abs(frac - 0.5) * 0.18];
+               ax = norm([hx * 0.38, 0.24 + hy * 0.15, 0.86]);
+               sc = 0.82 - Math.abs(frac - 0.5) * 0.12;
+          } else if (arrangement === 'minimalist') {
+               const offsets = [[0, 0.38, 0.18], [-0.52, -0.05, 0.08], [0.58, 0.15, 0.04], [-0.28, 0.68, 0.0], [0.34, -0.32, 0.12]];
+               const p = offsets[i] || [0, 0.22, 0.12];
+               pos = n === 1 ? [0, 0.28, 0.14] : p;
+               ax = norm([pos[0] * 0.38, 0.26, 0.90]);
+               sc = i === 0 ? 0.98 : 0.78;
+          } else if (arrangement === 'cascade') {
+               const t = n === 1 ? 0.5 : frac;
+               pos = [(t - 0.5) * 1.38, 0.72 - t * 1.18, 0.18 - Math.abs(t - 0.5) * 0.2];
+               ax = norm([(t - 0.5) * 0.45 + 0.15, 0.12 - t * 0.22, 0.85]);
+               sc = 0.90 - t * 0.18;
+          } else if (arrangement === 'wildflower') {
+               const ang = (frac - 0.5) * 2.1 + Math.sin(i * 2.7) * 0.22;
+               const rowY = 0.18 + Math.sin(i * 1.9) * 0.42 + (i % 2) * 0.28;
+               pos = [Math.sin(ang) * 0.88, rowY, Math.cos(ang) * 0.34 - 0.08];
+               ax = norm([Math.sin(ang) * 0.54, 0.28 + Math.cos(i * 2.1) * 0.16, 0.80]);
+               sc = 0.84 + Math.cos(i * 1.4) * 0.10;
+          } else if (arrangement === 'symmetrical') {
+               const spread = (frac - 0.5) * 2.0;
+               pos = [spread * 0.92, 0.55 - Math.abs(spread) * 0.42, 0.18 - Math.abs(spread) * 0.16];
+               ax = norm([spread * 0.42, 0.25, 0.88]);
+               sc = 0.96 - Math.abs(spread) * 0.18;
           } else if (n === 1) {
                pos = [0, 0.22, 0.12];
                ax = norm([0, 0.28, 0.96]);
@@ -292,17 +326,25 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                ax = norm([Math.cos(ang) * 0.36, Math.sin(ang) * 0.36, 0.86]);
                sc = 0.78;
           }
+
+          if (item.rotRad !== 0) {
+               const cR = Math.cos(item.rotRad), sR = Math.sin(item.rotRad);
+               ax = norm([ax[0] * cR + ax[2] * sR, ax[1], -ax[0] * sR + ax[2] * cR]);
+          }
+          const finalScale = sc * item.scaleMod;
           const dly = 0.04 + i * 0.06;
-          if (arrangement !== 'wreath') {
+          if (arrangement !== 'wreath' && arrangement !== 'heart') {
                const ctrl = [pos[0] * 0.45, -1.0, pos[2] * 0.4 - 0.1];
                addStemCurve(PTS, surfSamples, pos, pos, pos, ctrl, ctrl, ctrl, root, 0.028, 2800, [0.18, 0.40, 0.14], 0.0);
           }
-          addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, item.sp, item.cIdx, pos, ax, sc, dly, mood);
+          addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, item.sp, item.cIdx, pos, ax, finalScale, dly, mood);
      });
 
      for (let l = 0; l < 6; l++) {
           const a = (l / 6) * TAU;
-          const orig = arrangement === 'wreath' ? [Math.cos(a) * 0.7, Math.sin(a) * 0.7 + 0.1, -0.05] : [Math.cos(a) * 0.22, -0.82, Math.sin(a) * 0.2 - 0.12];
+          const orig = (arrangement === 'wreath' || arrangement === 'heart')
+               ? [Math.cos(a) * 0.7, Math.sin(a) * 0.7 + 0.1, -0.05]
+               : [Math.cos(a) * 0.22, -0.82, Math.sin(a) * 0.2 - 0.12];
           const frL = frame(orig, norm([Math.cos(a) * 0.75, 0.55, Math.sin(a) * 0.5 + 0.3]));
           const SL = petalSurface({ L: 0.76, W: 0.15, az: 0, r0: 0.02, phi0: 1.0, a1: 0.3, a2: 0.15, tw: 0.1, bend: 0, k: 0.25, ruf: 0.06, fr: 12, ph: l });
           for (let i = 0; i < 2400; i++) {
@@ -311,6 +353,14 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                const col = mix3([0.10, 0.28, 0.08], [0.28, 0.52, 0.18], u * 0.7).map(x => x * rnd(0.8, 1.15));
                PTS.put(p2, p2, p2, col, col, [0, 0, 0], [rand(), 0, 0.0, u]);
           }
+     }
+
+     // Subtle falling gift petals & twilight pollen motes
+     for (let i = 0; i < 95; i++) {
+          POLLEN.put([rnd(-1.6, 1.6), rnd(0.8, 2.2), rnd(-0.8, 0.8)],
+               [rnd(-0.22, 0.22), rnd(-0.85, -0.35), rnd(-0.18, 0.18)],
+               [rnd(0.10, 0.26), rnd(0.03, 0.08), rnd(0.10, 0.26)],
+               mood.spore, mood.spore, [0, 0, 0], [rand(), 0, rnd(0.05, 0.55), -3.0]);
      }
 
      addGossamerWeb(CONN, surfSamples, 4000, 0.25, 1.45);

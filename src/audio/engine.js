@@ -1,5 +1,5 @@
 /**
- * @fileoverview Procedural Web Audio synthesizer with dynamics compression, voice cap, and wind modulation.
+ * @fileoverview Procedural Web Audio synthesizer with dynamics compression, voice cap, wind & soft rain synthesis.
  */
 
 import { clamp } from '../math/prng.js';
@@ -7,16 +7,19 @@ import { clamp } from '../math/prng.js';
 const PENTATONIC_HZ = [293.66, 349.23, 440.00, 523.25, 659.25, 783.99, 880.00];
 
 /**
- * Creates a lazily-initialized Web Audio API engine that only boots on explicit user toggle.
+ * Creates a lazily-initialized Web Audio API engine that boots only upon user interaction.
  */
 export function createSoundEngine(prefs) {
      let ctx = null;
      let master = null;
      let windGain = null;
+     let rainGain = null;
      let windSrc = null;
+     let rainSrc = null;
      let on = false;
      let ambientVol = prefs.ambientVol;
      let chimeVol = prefs.chimeVol;
+     let rainLevel = 0;
      let activeVoices = 0;
 
      function ensure() {
@@ -32,6 +35,7 @@ export function createSoundEngine(prefs) {
           master.connect(comp);
           comp.connect(ctx.destination);
 
+          // Red/pink wind bed
           const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
           const ch = buf.getChannelData(0);
           let last = 0;
@@ -52,6 +56,25 @@ export function createSoundEngine(prefs) {
           flt.connect(windGain);
           windGain.connect(master);
           windSrc.start();
+
+          // Gentle filtered night rain ambience
+          const rBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+          const rCh = rBuf.getChannelData(0);
+          for (let i = 0; i < rCh.length; i++) {
+               rCh[i] = (Math.random() * 2 - 1) * 0.35;
+          }
+          rainSrc = ctx.createBufferSource();
+          rainSrc.buffer = rBuf;
+          rainSrc.loop = true;
+          const rFlt = ctx.createBiquadFilter();
+          rFlt.type = 'lowpass';
+          rFlt.frequency.value = 1400;
+          rainGain = ctx.createGain();
+          rainGain.gain.value = 0.0;
+          rainSrc.connect(rFlt);
+          rFlt.connect(rainGain);
+          rainGain.connect(master);
+          rainSrc.start();
      }
 
      function chime(idx = -1, vol = 0.10) {
@@ -74,6 +97,17 @@ export function createSoundEngine(prefs) {
      }
 
      return {
+          enable() {
+               ensure();
+               if (!ctx) return false;
+               if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+               if (!on) {
+                    on = true;
+                    master.gain.setTargetAtTime(0.50, ctx.currentTime, 0.18);
+                    chime(2, 0.10);
+               }
+               return true;
+          },
           toggle() {
                ensure();
                if (!ctx) return false;
@@ -89,6 +123,15 @@ export function createSoundEngine(prefs) {
                if (on && ctx && windGain) {
                     windGain.gain.setTargetAtTime(0.04 * ambientVol, ctx.currentTime, 0.08);
                }
+               if (on && ctx && rainGain) {
+                    rainGain.gain.setTargetAtTime(0.09 * rainLevel * ambientVol, ctx.currentTime, 0.15);
+               }
+          },
+          setRain(level) {
+               rainLevel = clamp(level, 0, 1);
+               if (ctx && rainGain) {
+                    rainGain.gain.setTargetAtTime(on ? 0.09 * rainLevel * ambientVol : 0.0, ctx.currentTime, 0.25);
+               }
           },
           updateWind(speed) {
                if (!on || !ctx || !windGain) return;
@@ -103,11 +146,14 @@ export function createSoundEngine(prefs) {
           dispose() {
                on = false;
                try { if (windSrc) windSrc.stop(); } catch (_) {}
+               try { if (rainSrc) rainSrc.stop(); } catch (_) {}
                if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
                ctx = null;
                master = null;
                windGain = null;
+               rainGain = null;
                windSrc = null;
+               rainSrc = null;
           },
           chime,
           isOn: () => on

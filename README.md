@@ -10,9 +10,9 @@ An interactive procedural WebGL botanical museum, digital art gallery, and perso
 
 | Page | Purpose |
 | :--- | :--- |
-| **[`index.html`](index.html)** | Botanical specimen gallery with viewport-culled live canvas previews, category filters, and **Surprise Me** launcher |
-| **[`Tour.html`](Tour.html)** | Guided auto-play screensaver blooming sequentially through all 17 species with crossfades and background-tab pause |
-| **[`Bouquet.html`](Bouquet.html)** | Interactive multi-stem bouquet composer: choose 1–5 stems, cycle per-stem color variants, pick an arrangement (`Vase`, `Arch`, `Wreath`), add a dedication, and share via `#v=2` URL fragment |
+| **[`index.html`](index.html)** | Botanical specimen gallery with viewport-culled live canvas previews, category + favorites filters, and **Surprise Me** launcher |
+| **[`Tour.html`](Tour.html)** | Guided botanical tour blooming sequentially, randomly, or across Favorites with live botanical lore captions & atmosphere sync |
+| **[`Bouquet.html`](Bouquet.html)** | Interactive bouquet studio (1–5 stems, per-stem size/tilt/reorder, undo/redo, 8 arrangements, 9 occasions, saved mixes) & sealed-envelope **Digital Gifting** reveal |
 
 ---
 
@@ -52,8 +52,10 @@ An interactive procedural WebGL botanical museum, digital art gallery, and perso
   - `B` — Trigger specimen-specific physics (`Snap Traps`, `Blow Seeds`, or `Turn Light`)
   - `A` — Cycle atmosphere (`Still` → `Fireflies` → `Rain`)
   - `T` — Cycle surface theme (`Night` → `Twilight` → `Sumi-e`)
-  - `M` — Toggle procedural pentatonic chime & wind synthesis
+  - `I` — Open Botanical & Math Field Notes card
+  - `M` — Toggle procedural pentatonic chime, wind & rain synthesis
   - `P` — Toggle live GPU/FPS performance HUD
+  - `F` — Toggle fullscreen mode
   - `S` — Export PNG snapshot
   - `H` — Hide / show HUD
 - **Accessibility Features:** `:focus-visible` outlines, semantic ARIA buttons/dialogs/live status announcements, `prefers-reduced-motion` immediate bloom & damped particle drift, `DynamicsCompressorNode` audio limiting, and explicit graceful fallback when WebGL is unavailable.
@@ -80,11 +82,13 @@ Nocturne Herbarium uses native browser **ES Modules** under [`src/`](src/) with 
 │   ├── camera/controller.js              # Orbit, pinch zoom & keyboard camera controls
 │   ├── performance/manager.js            # Adaptive presets (Low/Med/Ultra/Auto) with hysteresis
 │   ├── audio/engine.js                   # Opt-in Web Audio chime & wind synthesizer
-│   ├── bouquet/composer.js               # Multi-stem bouquet arrangement geometry
-│   ├── species/registry.js               # Canonical 17-species catalog
-│   ├── storage/prefs.js                  # Versioned nh_prefs_v1 local persistence
-│   ├── storage/share.js                  # Validated #v=2 fragment serialization & legacy support
-│   └── ui/hud.js                         # XSS-safe DOM HUD & WebGL fallback renderer
+│   ├── bouquet/
+│   │   ├── composer.js                   # 8-layout multi-stem bouquet 3D generator
+│   │   └── presets.js                    # 9 occasion suggestions & local saved bouquets
+│   ├── species/registry.js               # Canonical 17-species catalog with botany & math lore
+│   ├── storage/prefs.js                  # Versioned nh_prefs_v1 preferences & favorites
+│   ├── storage/share.js                  # Validated #v=2 gift/bouquet serialization & legacy ?picks support
+│   └── ui/hud.js                         # XSS-safe HUD, Field Notes, Atmosphere & WebGL fallback
 ├── scripts/
 │   ├── dev-server.mjs                    # Local static ES module HTTP server
 │   ├── check-integrity.mjs               # Syntax, link integrity & zero-innerHTML scanner
@@ -125,8 +129,8 @@ To run the full verification suite (`devDependencies` include only `@playwright/
 ```bash
 npm install
 npm run check       # Syntax, link resolution, and zero-innerHTML enforcement
-npm run test:unit   # Node.js unit tests (17 tests across math, geometry, bloom, perf & storage)
-npm run test:e2e    # Playwright Chromium WebGL, sharing, a11y & 320px-1920px viewport suite
+npm run test:unit   # Node.js unit tests (18 tests across math, geometry, bloom, perf, storage & bouquet)
+npm run test:e2e    # Playwright Chromium WebGL, gifting, a11y & 320px-1920px viewport suite
 ```
 
 ---

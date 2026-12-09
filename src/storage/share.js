@@ -1,30 +1,58 @@
 /**
- * @fileoverview Secure URL-fragment serialization and strict validation for shared bouquets.
+ * @fileoverview Secure URL-fragment serialization and strict validation for bouquets and digital gifts.
  */
 
-export const MAX_NOTE_LENGTH = 64;
+export const MAX_NOTE_LENGTH = 140;
+export const MAX_NAME_LENGTH = 40;
 export const MAX_BOUQUET_STEMS = 5;
-export const VALID_ARRANGEMENTS = ['vase', 'crescent', 'wreath'];
+export const VALID_ARRANGEMENTS = [
+     'vase', 'crescent', 'wreath', 'heart', 'minimalist', 'cascade', 'wildflower', 'symmetrical'
+];
+export const VALID_OCCASIONS = [
+     'birthday', 'anniversary', 'valentine', 'friendship', 'congrats', 'thankyou', 'apology', 'getwell', 'justbecause'
+];
 
 /**
- * Strips control characters, trims whitespace, and bounds note length to prevent oversized payloads.
+ * Strips control characters, trims whitespace, and bounds text length safely.
  */
-export function sanitizeNote(raw) {
+export function sanitizeText(raw, maxLen = MAX_NOTE_LENGTH) {
      if (typeof raw !== 'string') return '';
-     return raw.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, MAX_NOTE_LENGTH);
+     return raw.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, maxLen);
+}
+
+export const sanitizeNote = raw => sanitizeText(raw, MAX_NOTE_LENGTH);
+
+function encodeStemToken(st) {
+     const c = Math.max(0, Math.min(3, Math.trunc(Number(st.c) || 0)));
+     const scalePct = Math.round((Number.isFinite(st.scale) ? st.scale : 1.0) * 100);
+     const rotDeg = Math.round(Number.isFinite(st.rot) ? st.rot : 0);
+     if (scalePct === 100 && rotDeg === 0) return `${st.id}:${c}`;
+     return `${st.id}:${c}:${scalePct}:${rotDeg}`;
 }
 
 /**
- * Encodes bouquet configuration as a URL fragment (`#v=2&...`) so gift notes avoid server request queries.
+ * Encodes bouquet and optional gift metadata as a URL fragment (`#v=2&...`).
  */
-export function encodeBouquetShare({ stems, arrangement, moodKey, note }) {
+export function encodeBouquetShare({
+     stems, arrangement, moodKey, note,
+     gift = false, to = '', from = '', occasion = '', fx = true
+}) {
      const params = new URLSearchParams();
      params.set('v', '2');
-     params.set('picks', (stems || []).slice(0, MAX_BOUQUET_STEMS).map(s => `${s.id}:${s.c || 0}`).join(','));
+     params.set('picks', (stems || []).slice(0, MAX_BOUQUET_STEMS).map(encodeStemToken).join(','));
      params.set('arr', VALID_ARRANGEMENTS.includes(arrangement) ? arrangement : 'vase');
      params.set('mood', moodKey || 'natural');
      const cleanNote = sanitizeNote(note || '');
      if (cleanNote) params.set('note', cleanNote);
+     if (gift) {
+          params.set('gift', '1');
+          const cleanTo = sanitizeText(to, MAX_NAME_LENGTH);
+          const cleanFrom = sanitizeText(from, MAX_NAME_LENGTH);
+          if (cleanTo) params.set('to', cleanTo);
+          if (cleanFrom) params.set('from', cleanFrom);
+          if (occasion && VALID_OCCASIONS.includes(occasion)) params.set('occ', occasion);
+          if (fx === false) params.set('fx', '0');
+     }
      return `#${params.toString()}`;
 }
 
@@ -37,7 +65,7 @@ export function decodeBouquetShare(rawHash, rawSearch, validSpeciesIds, validMoo
           ? rawHash.slice(1)
           : (rawSearch && rawSearch.length > 1 ? rawSearch.slice(1) : '');
      if (!src) return { ok: false, stems: [], warnings };
-     if (src.length > 1024) {
+     if (src.length > 1600) {
           warnings.push('Shared link was unusually long and could not be decoded.');
           return { ok: false, stems: [], warnings };
      }
@@ -50,7 +78,7 @@ export function decodeBouquetShare(rawHash, rawSearch, validSpeciesIds, validMoo
 
      const rawPicks = params.get('picks');
      if (!rawPicks) {
-          if (v || params.has('arr') || params.has('mood') || params.has('note')) {
+          if (v || params.has('arr') || params.has('mood') || params.has('note') || params.has('gift')) {
                warnings.push('Shared link contained no valid stems.');
           }
           return { ok: false, stems: [], warnings };
@@ -75,7 +103,14 @@ export function decodeBouquetShare(rawHash, rawSearch, validSpeciesIds, validMoo
           }
           const cRaw = parts[1] !== undefined ? Number(parts[1]) : 0;
           const c = Number.isFinite(cRaw) ? Math.max(0, Math.min(variantCount - 1, Math.trunc(cRaw))) : 0;
-          parsed.push({ id, c });
+
+          const sRaw = parts[2] !== undefined ? Number(parts[2]) : 100;
+          const scale = Number.isFinite(sRaw) ? Math.max(75, Math.min(130, Math.round(sRaw))) / 100 : 1.0;
+
+          const rRaw = parts[3] !== undefined ? Number(parts[3]) : 0;
+          const rot = Number.isFinite(rRaw) ? Math.max(-45, Math.min(45, Math.round(rRaw))) : 0;
+
+          parsed.push({ id, c, scale, rot });
      }
 
      if (extraTrimmed || rawTokens.length > 12) {
@@ -95,5 +130,12 @@ export function decodeBouquetShare(rawHash, rawSearch, validSpeciesIds, validMoo
      if (mood && !validMood) warnings.push('Unknown palette mood ignored.');
 
      const note = sanitizeNote(params.get('note') || '');
-     return { ok: true, stems: parsed, arr: validArr, mood: validMood, note, warnings };
+     const gift = params.get('gift') === '1';
+     const to = sanitizeText(params.get('to') || '', MAX_NAME_LENGTH);
+     const from = sanitizeText(params.get('from') || '', MAX_NAME_LENGTH);
+     const occRaw = params.get('occ');
+     const occasion = occRaw && VALID_OCCASIONS.includes(occRaw) ? occRaw : '';
+     const fx = params.get('fx') !== '0';
+
+     return { ok: true, stems: parsed, arr: validArr, mood: validMood, note, gift, to, from, occasion, fx, warnings };
 }

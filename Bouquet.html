@@ -4,7 +4,7 @@
 <head>
      <meta charset="utf-8">
      <meta name="viewport" content="width=device-width,initial-scale=1">
-     <title>Bouquet Composer — Living Point-Lines</title>
+     <title>Bouquet Composer &amp; Digital Gifting — Nocturne Herbarium</title>
      <link rel="stylesheet" href="flower.css">
      <style>
           .composer {
@@ -12,8 +12,8 @@
                top: 20px;
                right: 20px;
                z-index: 20;
-               width: 312px;
-               max-height: calc(100vh - 110px);
+               width: 344px;
+               max-height: calc(100dvh - 106px);
                overflow-y: auto;
                padding: 15px;
                border-radius: 18px;
@@ -25,7 +25,7 @@
                pointer-events: auto;
                display: flex;
                flex-direction: column;
-               gap: 10px;
+               gap: 9px;
                transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
           }
 
@@ -34,9 +34,9 @@
                right: auto;
                left: 50%;
                transform: translate(-50%, -50%);
-               width: min(476px, calc(100vw - 24px));
-               max-height: calc(100vh - 140px);
-               padding: 20px;
+               width: min(512px, calc(100vw - 24px));
+               max-height: calc(100dvh - 126px);
+               padding: 18px;
                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
           }
 
@@ -44,22 +44,29 @@
                display: none;
           }
 
-          .edit-pill {
+          .top-right-pills {
                position: fixed;
-               top: 20px;
+               top: calc(18px + env(safe-area-inset-top));
                right: 20px;
                z-index: 21;
+               display: flex;
+               gap: 6px;
                pointer-events: auto;
+          }
+
+          .edit-pill,
+          .replay-pill {
                display: none;
           }
 
-          .edit-pill.visible {
+          .edit-pill.visible,
+          .replay-pill.visible {
                display: inline-flex;
           }
 
           .hud.hidden .composer,
-          .hud.hidden .edit-pill,
-          .hud.hidden .dedication-banner {
+          .top-right-pills.hidden,
+          .dedication-banner.hud-hide {
                opacity: 0;
                pointer-events: none;
           }
@@ -77,9 +84,15 @@
 
           .comp-actions {
                display: flex;
-               gap: 6px;
+               gap: 5px;
                align-items: center;
                justify-content: space-between;
+               flex-wrap: wrap;
+          }
+
+          .comp-subgrid {
+               display: flex;
+               gap: 5px;
                flex-wrap: wrap;
           }
 
@@ -89,17 +102,22 @@
                background: var(--btn-bg);
                color: var(--muted);
                font-size: 10px;
-               letter-spacing: 0.06em;
+               letter-spacing: 0.05em;
                text-transform: uppercase;
-               padding: 4px 9px;
+               padding: 4px 8px;
                border-radius: 999px;
                cursor: pointer;
                transition: all 0.18s ease;
           }
 
-          .mini-btn:hover {
+          .mini-btn:hover:not(:disabled) {
                color: var(--text);
                background: var(--btn-hover);
+          }
+
+          .mini-btn:disabled {
+               opacity: 0.35;
+               cursor: not-allowed;
           }
 
           .species-grid {
@@ -192,6 +210,12 @@
                border: 1px solid var(--border);
                font-size: 10px;
                color: var(--text);
+               cursor: pointer;
+          }
+
+          .stem-chip.selected-chip {
+               border-color: rgba(243, 91, 136, 0.72);
+               background: rgba(243, 91, 136, 0.18);
           }
 
           .chip-col {
@@ -201,6 +225,7 @@
                border: 1px solid rgba(255, 255, 255, 0.45);
                cursor: pointer;
                padding: 0;
+               flex-shrink: 0;
           }
 
           .chip-rm {
@@ -218,11 +243,40 @@
                color: var(--text);
           }
 
+          .stem-inspector {
+               display: none;
+               flex-direction: column;
+               gap: 6px;
+               padding: 8px 10px;
+               border-radius: 12px;
+               border: 1px solid var(--border);
+               background: rgba(255, 255, 255, 0.03);
+               font-size: 11px;
+          }
+
+          .stem-inspector.open {
+               display: flex;
+          }
+
+          .insp-row {
+               display: flex;
+               align-items: center;
+               justify-content: space-between;
+               gap: 8px;
+          }
+
+          .insp-row input[type="range"] {
+               width: 108px;
+          }
+
           .note-input:focus-visible,
+          .gift-input:focus-visible,
+          .occ-select:focus-visible,
           .mini-btn:focus-visible,
           .sp-btn:focus-visible,
           .chip-col:focus-visible,
-          .chip-rm:focus-visible {
+          .chip-rm:focus-visible,
+          .stem-chip:focus-visible {
                outline: 2px solid var(--focus-ring);
                outline-offset: 2px;
           }
@@ -241,7 +295,9 @@
                opacity: 1;
           }
 
-          .note-input {
+          .note-input,
+          .gift-input,
+          .occ-select {
                width: 100%;
                padding: 7px 10px;
                border-radius: 10px;
@@ -255,19 +311,66 @@
                -webkit-user-select: text;
           }
 
-          .note-input::placeholder {
+          .occ-select option {
+               background: #14121c;
+               color: #fff;
+          }
+
+          .gift-split {
+               display: grid;
+               grid-template-columns: 1fr 1fr;
+               gap: 6px;
+          }
+
+          .note-input::placeholder,
+          .gift-input::placeholder {
                color: var(--muted);
           }
 
           .comp-row {
                display: flex;
-               gap: 6px;
+               gap: 5px;
                flex-wrap: wrap;
           }
 
           .comp-row .btn {
-               flex: 1;
-               justify-content: center;
+               padding: 5px 8px;
+               font-size: 10px;
+               min-height: 25px;
+          }
+
+          .gift-checks {
+               display: flex;
+               flex-wrap: wrap;
+               gap: 10px;
+               font-size: 11px;
+               color: var(--muted);
+               align-items: center;
+          }
+
+          .gift-checks label {
+               display: inline-flex;
+               align-items: center;
+               gap: 5px;
+               cursor: pointer;
+          }
+
+          .saved-row {
+               display: flex;
+               flex-wrap: wrap;
+               gap: 5px;
+               align-items: center;
+          }
+
+          .saved-item {
+               display: inline-flex;
+               align-items: center;
+               gap: 4px;
+               padding: 3px 8px;
+               border-radius: 999px;
+               border: 1px solid var(--border);
+               background: var(--btn-bg);
+               font-size: 10px;
           }
 
           #composeBtn:disabled {
@@ -283,28 +386,118 @@
 
           .dedication-banner {
                position: fixed;
-               bottom: calc(68px + env(safe-area-inset-bottom));
+               bottom: calc(70px + env(safe-area-inset-bottom));
                left: 50%;
                transform: translateX(-50%);
                z-index: 15;
-               padding: 7px 18px;
-               border-radius: 999px;
+               padding: 9px 18px;
+               border-radius: 16px;
                background: var(--glass);
                border: 1px solid var(--border);
                backdrop-filter: blur(12px);
                font-size: 13px;
-               font-style: italic;
-               letter-spacing: 0.05em;
+               letter-spacing: 0.03em;
                color: var(--text);
                pointer-events: none;
                opacity: 0;
-               transition: opacity 0.5s ease;
-               max-width: calc(100vw - 28px);
+               transition: opacity 0.55s ease;
+               max-width: min(520px, calc(100vw - 24px));
                text-align: center;
+               display: flex;
+               flex-direction: column;
+               gap: 3px;
           }
 
           .dedication-banner.visible {
-               opacity: 0.9;
+               opacity: 0.94;
+          }
+
+          .ded-quote {
+               font-style: italic;
+               font-family: Georgia, "Times New Roman", serif;
+               font-size: 14px;
+          }
+
+          .ded-meta {
+               font-size: 10px;
+               letter-spacing: 0.1em;
+               text-transform: uppercase;
+               color: var(--muted);
+          }
+
+          /* Closed-Envelope Personalized Digital Gift Flow */
+          .gift-overlay {
+               position: fixed;
+               inset: 0;
+               z-index: 45;
+               display: none;
+               align-items: center;
+               justify-content: center;
+               padding: 20px;
+               background: radial-gradient(circle at 50% 42%, rgba(28, 18, 34, 0.82), rgba(4, 3, 8, 0.94));
+               backdrop-filter: blur(14px);
+               -webkit-backdrop-filter: blur(14px);
+               transition: opacity 0.65s ease;
+          }
+
+          .gift-overlay.open {
+               display: flex;
+          }
+
+          .gift-overlay.closing {
+               opacity: 0;
+               pointer-events: none;
+          }
+
+          .envelope-card {
+               width: min(420px, calc(100vw - 28px));
+               padding: 28px 24px;
+               border-radius: 22px;
+               border: 1px solid rgba(255, 226, 236, 0.22);
+               background: linear-gradient(155deg, rgba(24, 18, 28, 0.95), rgba(10, 9, 15, 0.96));
+               box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 0 24px rgba(243, 91, 136, 0.08);
+               text-align: center;
+               display: flex;
+               flex-direction: column;
+               align-items: center;
+               gap: 14px;
+               user-select: text;
+               -webkit-user-select: text;
+          }
+
+          .wax-seal {
+               width: 52px;
+               height: 52px;
+               border-radius: 50%;
+               display: flex;
+               align-items: center;
+               justify-content: center;
+               background: radial-gradient(circle at 35% 30%, #f56490, #8a0f36);
+               border: 1.5px solid rgba(255, 214, 224, 0.45);
+               box-shadow: 0 6px 22px rgba(243, 91, 136, 0.35);
+               font-size: 20px;
+               color: #fff5f8;
+          }
+
+          .env-eyebrow {
+               font-size: 10px;
+               letter-spacing: 0.24em;
+               text-transform: uppercase;
+               color: var(--muted);
+          }
+
+          .env-greeting {
+               margin: 0;
+               font-family: Georgia, "Times New Roman", serif;
+               font-size: 23px;
+               font-weight: 400;
+               color: #fff6f9;
+               line-height: 1.3;
+          }
+
+          .env-from {
+               font-size: 12px;
+               color: var(--muted);
           }
 
           .hint {
@@ -320,8 +513,8 @@
                     bottom: auto;
                     transform: translate(-50%, -50%);
                     width: calc(100vw - 24px);
-                    max-height: calc(100dvh - 156px);
-                    padding: 15px;
+                    max-height: calc(100dvh - 148px);
+                    padding: 14px;
                }
                .composer .species-grid,
                .composer.centered .species-grid {
@@ -330,7 +523,7 @@
                .sp-btn {
                     padding: 8px 9px;
                }
-               .edit-pill {
+               .top-right-pills {
                     top: calc(12px + env(safe-area-inset-top));
                     right: 12px;
                }
@@ -340,10 +533,11 @@
                .composer,
                .composer.centered {
                     width: calc(100vw - 14px);
-                    padding: 12px;
+                    padding: 11px;
                }
                .composer .species-grid,
-               .composer.centered .species-grid {
+               .composer.centered .species-grid,
+               .gift-split {
                     grid-template-columns: 1fr;
                }
           }
@@ -353,8 +547,26 @@
 <body>
      <canvas id="gl"></canvas>
 
-     <button type="button" class="btn edit-pill" id="showComposerBtn">✎ Edit Bouquet</button>
+     <div class="top-right-pills" id="topRightPills">
+          <button type="button" class="btn replay-pill" id="replayGiftBtn">✦ Replay Gift</button>
+          <button type="button" class="btn edit-pill" id="showComposerBtn">✎ Edit Bouquet</button>
+     </div>
+
      <div class="dedication-banner" id="dedicationBanner" aria-live="polite"></div>
+
+     <div class="gift-overlay" id="giftEnvelopeOverlay" role="dialog" aria-modal="true" aria-labelledby="envGreeting">
+          <div class="envelope-card">
+               <div class="wax-seal" aria-hidden="true">✦</div>
+               <div class="env-eyebrow" id="envOccasion">A Nocturne Herbarium Gift</div>
+               <h2 class="env-greeting" id="envGreeting">A Custom Botanical Bouquet Awaits</h2>
+               <div class="env-from" id="envSender">Sealed with nocturnal stardust</div>
+               <div class="gift-checks" aria-label="Gift opening preferences">
+                    <label><input type="checkbox" id="envSoundCheck" checked> Gentle chimes</label>
+                    <label><input type="checkbox" id="envGlowCheck" checked> Firefly shimmer</label>
+               </div>
+               <button type="button" class="btn primary" id="openGiftBtn" style="padding:10px 22px; font-size:12px; letter-spacing:0.08em;">Open Gift ✦</button>
+          </div>
+     </div>
 
      <div class="composer centered" id="composer" role="region" aria-label="Bouquet composer">
           <div class="comp-head">
@@ -362,25 +574,62 @@
                <span id="pickCount" aria-live="polite">0 / 5 stems</span>
           </div>
           <div class="comp-actions">
-               <div style="display:flex; gap:5px;">
-                    <button type="button" class="mini-btn" id="randomBtn" title="Pick a random mix">Random Mix ✦</button>
+               <div class="comp-subgrid">
+                    <button type="button" class="mini-btn" id="undoBtn" disabled title="Undo last edit">↶ Undo</button>
+                    <button type="button" class="mini-btn" id="redoBtn" disabled title="Redo edit">↷ Redo</button>
+                    <button type="button" class="mini-btn" id="randomBtn" title="Pick a random mix">Random ✦</button>
                     <button type="button" class="mini-btn" id="clearBtn" title="Clear stems">Clear</button>
                </div>
-               <div style="display:flex; gap:5px;">
+               <div class="comp-subgrid">
+                    <button type="button" class="mini-btn" id="saveBouquetBtn" style="display:none;" title="Save bouquet locally">Save Mix</button>
+                    <button type="button" class="mini-btn" id="previewGiftBtn" style="display:none;" title="Preview sealed envelope reveal">Preview Gift</button>
                     <button type="button" class="mini-btn" id="shareLinkBtn" style="display:none;" title="Share gift link">Share</button>
                     <button type="button" class="mini-btn" id="copyLinkBtn" style="display:none;" title="Copy shareable link">Copy Link</button>
                     <button type="button" class="mini-btn" id="hideComposerBtn" style="display:none;">Hide</button>
                </div>
           </div>
+
+          <select class="occ-select" id="occasionSelect" aria-label="Choose an occasion preset (optional)">
+               <option value="">Occasion Preset (Optional) — Choose freely...</option>
+          </select>
+
           <div class="species-grid" id="speciesGrid" role="group" aria-label="Botanical species selection"></div>
-          <div class="stem-chips" id="stemChips" aria-label="Selected stems"></div>
-          <input class="note-input" id="noteInput" type="text" maxlength="64" placeholder="Dedication note (optional)..." aria-label="Dedication note">
-          <div class="privacy-hint" id="privacyHint">Links encode your bouquet in the URL fragment (not encrypted; anyone with the link can view it).</div>
-          <div class="comp-row" role="group" aria-label="Bouquet arrangement style">
-               <button type="button" class="btn on" data-arr="vase" aria-pressed="true">Vase</button>
-               <button type="button" class="btn" data-arr="crescent" aria-pressed="false">Arch</button>
-               <button type="button" class="btn" data-arr="wreath" aria-pressed="false">Wreath</button>
+          <div class="stem-chips" id="stemChips" aria-label="Selected stems (click a chip to resize, tilt, or reorder)"></div>
+
+          <div class="stem-inspector" id="stemInspector" aria-label="Selected stem controls">
+               <div class="insp-row">
+                    <strong id="inspTitle">Stem</strong>
+                    <div class="comp-subgrid">
+                         <button type="button" class="mini-btn" id="inspLeftBtn" title="Move stem earlier">←</button>
+                         <button type="button" class="mini-btn" id="inspRightBtn" title="Move stem later">→</button>
+                         <button type="button" class="mini-btn" id="inspDupBtn" title="Duplicate stem">⧉ Clone</button>
+                    </div>
+               </div>
+               <div class="insp-row">
+                    <label for="inspScale">Size</label>
+                    <input type="range" id="inspScale" min="75" max="130" value="100">
+               </div>
+               <div class="insp-row">
+                    <label for="inspRot">Tilt</label>
+                    <input type="range" id="inspRot" min="-45" max="45" value="0">
+               </div>
           </div>
+
+          <div class="gift-split">
+               <input class="gift-input" id="toInput" type="text" maxlength="40" placeholder="Recipient name (optional)" aria-label="Recipient name">
+               <input class="gift-input" id="fromInput" type="text" maxlength="40" placeholder="Sender name (optional)" aria-label="Sender name">
+          </div>
+          <input class="note-input" id="noteInput" type="text" maxlength="140" placeholder="Dedication message (optional)..." aria-label="Dedication note">
+
+          <div class="gift-checks">
+               <label><input type="checkbox" id="giftWrapToggle"> Sealed envelope gift link</label>
+               <label><input type="checkbox" id="giftFxToggle" checked> Gentle chimes &amp; fireflies</label>
+          </div>
+
+          <div class="privacy-hint" id="privacyHint">Links encode your bouquet in the URL fragment (not encrypted; anyone with the link can view it).</div>
+          <div class="saved-row" id="savedRow" aria-label="Saved local bouquets"></div>
+
+          <div class="comp-row" id="arrRow" role="group" aria-label="Bouquet arrangement style"></div>
           <button type="button" class="btn primary" id="composeBtn" disabled style="justify-content:center; padding:8px 14px;">Pick 1–5 stems to Create</button>
      </div>
 
@@ -388,38 +637,159 @@
           import * as E from './src/engine/flowerEngine.js';
           import { BOUQUET_SPECIES as SPECIES } from './src/species/registry.js';
           import { VARIANTS, MOODS as PALETTES, composeBouquetScene } from './src/bouquet/composer.js';
-          import { sanitizeNote, encodeBouquetShare, decodeBouquetShare } from './src/storage/share.js';
+          import { ARRANGEMENT_OPTIONS, OCCASION_PRESETS, loadSavedBouquets, saveBouquetEntry, deleteSavedBouquet } from './src/bouquet/presets.js';
+          import { sanitizeNote, sanitizeText, MAX_NAME_LENGTH, encodeBouquetShare, decodeBouquetShare } from './src/storage/share.js';
 
           let stems = [];
           let arrangement = 'vase';
           let noteText = '';
+          let toName = '';
+          let fromName = '';
+          let occasion = '';
+          let giftWrap = false;
+          let giftFx = true;
+          let selectedIdx = -1;
           let hasCreated = false;
           let activeSignature = '';
           let lastShareUrl = '';
+          let engine = null;
 
-          const buildScene = mood => composeBouquetScene({ stems, arrangement, hasCreated, mood });
+          const undoStack = [];
+          const redoStack = [];
+          const VALID_IDS = SPECIES.map(s => s.id);
 
           const composerEl = document.getElementById('composer');
           const compTitle = document.getElementById('compTitle');
           const speciesGrid = document.getElementById('speciesGrid');
           const stemChips = document.getElementById('stemChips');
+          const stemInspector = document.getElementById('stemInspector');
+          const inspTitle = document.getElementById('inspTitle');
+          const inspScale = document.getElementById('inspScale');
+          const inspRot = document.getElementById('inspRot');
           const pickCount = document.getElementById('pickCount');
+          const occasionSelect = document.getElementById('occasionSelect');
+          const toInput = document.getElementById('toInput');
+          const fromInput = document.getElementById('fromInput');
           const noteInput = document.getElementById('noteInput');
+          const giftWrapToggle = document.getElementById('giftWrapToggle');
+          const giftFxToggle = document.getElementById('giftFxToggle');
+          const savedRow = document.getElementById('savedRow');
+          const arrRow = document.getElementById('arrRow');
           const dedicationBanner = document.getElementById('dedicationBanner');
           const privacyHint = document.getElementById('privacyHint');
           const composeBtn = document.getElementById('composeBtn');
+          const undoBtn = document.getElementById('undoBtn');
+          const redoBtn = document.getElementById('redoBtn');
+          const saveBouquetBtn = document.getElementById('saveBouquetBtn');
+          const previewGiftBtn = document.getElementById('previewGiftBtn');
           const shareLinkBtn = document.getElementById('shareLinkBtn');
           const copyLinkBtn = document.getElementById('copyLinkBtn');
           const hideComposerBtn = document.getElementById('hideComposerBtn');
           const showComposerBtn = document.getElementById('showComposerBtn');
+          const replayGiftBtn = document.getElementById('replayGiftBtn');
+          const giftEnvelopeOverlay = document.getElementById('giftEnvelopeOverlay');
+          const envOccasion = document.getElementById('envOccasion');
+          const envGreeting = document.getElementById('envGreeting');
+          const envSender = document.getElementById('envSender');
+          const envSoundCheck = document.getElementById('envSoundCheck');
+          const envGlowCheck = document.getElementById('envGlowCheck');
+          const openGiftBtn = document.getElementById('openGiftBtn');
           const canNativeShare = typeof navigator.share === 'function';
 
-          const currentSig = () => JSON.stringify({ stems, arrangement, noteText });
+          const buildScene = mood => composeBouquetScene({ stems, arrangement, hasCreated, mood });
+
+          const snapshot = () => JSON.stringify({
+               stems: stems.map(s => ({ ...s })),
+               arrangement, noteText, toName, fromName, occasion, giftWrap, giftFx
+          });
+
+          function restoreSnapshot(snap) {
+               const s = JSON.parse(snap);
+               stems = s.stems;
+               arrangement = s.arrangement;
+               noteText = s.noteText;
+               toName = s.toName;
+               fromName = s.fromName;
+               occasion = s.occasion;
+               giftWrap = s.giftWrap;
+               giftFx = s.giftFx;
+               toInput.value = toName;
+               fromInput.value = fromName;
+               noteInput.value = noteText;
+               occasionSelect.value = occasion;
+               giftWrapToggle.checked = giftWrap;
+               giftFxToggle.checked = giftFx;
+               if (selectedIdx >= stems.length) selectedIdx = stems.length - 1;
+               syncArrButtons();
+               renderPicker();
+          }
+
+          function pushUndo() {
+               undoStack.push(snapshot());
+               if (undoStack.length > 30) undoStack.shift();
+               redoStack.length = 0;
+               syncHistoryButtons();
+          }
+
+          function syncHistoryButtons() {
+               undoBtn.disabled = undoStack.length === 0;
+               redoBtn.disabled = redoStack.length === 0;
+          }
+
+          undoBtn.addEventListener('click', () => {
+               if (!undoStack.length) return;
+               redoStack.push(snapshot());
+               restoreSnapshot(undoStack.pop());
+               syncHistoryButtons();
+          });
+
+          redoBtn.addEventListener('click', () => {
+               if (!redoStack.length) return;
+               undoStack.push(snapshot());
+               restoreSnapshot(redoStack.pop());
+               syncHistoryButtons();
+          });
+
+          // Populate 9 Occasion Presets & 8 Arrangement Buttons
+          Object.values(OCCASION_PRESETS).forEach(occ => {
+               const opt = document.createElement('option');
+               opt.value = occ.id;
+               opt.textContent = `${occ.label} — Suggested mix`;
+               occasionSelect.appendChild(opt);
+          });
+
+          ARRANGEMENT_OPTIONS.forEach(opt => {
+               const b = document.createElement('button');
+               b.type = 'button';
+               b.className = 'btn' + (opt.id === arrangement ? ' on' : '');
+               b.dataset.arr = opt.id;
+               b.textContent = opt.label;
+               b.setAttribute('aria-pressed', opt.id === arrangement ? 'true' : 'false');
+               b.addEventListener('click', () => {
+                    pushUndo();
+                    arrangement = opt.id;
+                    syncArrButtons();
+                    syncCreateButton();
+               });
+               arrRow.appendChild(b);
+          });
+
+          function syncArrButtons() {
+               document.querySelectorAll('[data-arr]').forEach(b => {
+                    const m = b.dataset.arr === arrangement;
+                    b.classList.toggle('on', m);
+                    b.setAttribute('aria-pressed', m ? 'true' : 'false');
+               });
+          }
+
+          const currentSig = () => JSON.stringify({ stems, arrangement, noteText, toName, fromName, occasion, giftWrap, giftFx });
 
           function syncCreateButton(flashMax = false) {
                const n = stems.length;
                pickCount.textContent = flashMax ? 'Max 5 stems!' : `${n} / 5 stems`;
                composeBtn.disabled = n === 0;
+               saveBouquetBtn.style.display = n > 0 ? 'inline-flex' : 'none';
+               previewGiftBtn.style.display = n > 0 ? 'inline-flex' : 'none';
 
                if (n === 0) {
                     composeBtn.textContent = 'Pick 1–5 stems to Create';
@@ -432,6 +802,22 @@
                     composeBtn.textContent = dirty ? 'Create · Apply Changes ✦' : 'Re-create Bouquet';
                     composeBtn.classList.toggle('dirty', dirty);
                }
+          }
+
+          function renderInspector() {
+               const st = stems[selectedIdx];
+               if (!st) {
+                    stemInspector.classList.remove('open');
+                    return;
+               }
+               const sp = SPECIES.find(s => s.id === st.id);
+               inspTitle.textContent = `${sp ? sp.name : st.id} (${VARIANTS[st.c || 0].name})`;
+               inspScale.value = String(Math.round((st.scale || 1.0) * 100));
+               inspRot.value = String(Math.round(st.rot || 0));
+               document.getElementById('inspLeftBtn').disabled = selectedIdx <= 0;
+               document.getElementById('inspRightBtn').disabled = selectedIdx >= stems.length - 1;
+               document.getElementById('inspDupBtn').disabled = stems.length >= 5;
+               stemInspector.classList.add('open');
           }
 
           function renderPicker(flashMax = false) {
@@ -466,7 +852,9 @@
                               setTimeout(() => syncCreateButton(false), 1100);
                               return;
                          }
-                         stems.push({ id: sp.id, c: 0 });
+                         pushUndo();
+                         stems.push({ id: sp.id, c: 0, scale: 1.0, rot: 0 });
+                         selectedIdx = stems.length - 1;
                          renderPicker(false);
                     });
                     speciesGrid.appendChild(btn);
@@ -477,13 +865,14 @@
                     const sp = SPECIES.find(s => s.id === st.id);
                     if (!sp) return;
                     const chip = document.createElement('span');
-                    chip.className = 'stem-chip';
-                    const dotCol = VARIANTS[st.c].dot || sp.col;
+                    chip.className = 'stem-chip' + (idx === selectedIdx ? ' selected-chip' : '');
+                    chip.tabIndex = 0;
+                    const dotCol = VARIANTS[st.c || 0].dot || sp.col;
                     const colBtn = document.createElement('button');
                     colBtn.type = 'button';
                     colBtn.className = 'chip-col';
-                    colBtn.title = `Color: ${VARIANTS[st.c].name} (click to cycle)`;
-                    colBtn.setAttribute('aria-label', `Change ${sp.name} color from ${VARIANTS[st.c].name}`);
+                    colBtn.title = `Color: ${VARIANTS[st.c || 0].name} (click to cycle)`;
+                    colBtn.setAttribute('aria-label', `Change ${sp.name} color`);
                     colBtn.style.background = dotCol;
                     const nameEl = document.createElement('span');
                     nameEl.textContent = sp.name;
@@ -494,52 +883,167 @@
                     rmBtn.setAttribute('aria-label', `Remove ${sp.name}`);
                     rmBtn.textContent = '×';
                     chip.append(colBtn, nameEl, rmBtn);
+
+                    chip.addEventListener('click', e => {
+                         if (e.target === colBtn || e.target === rmBtn) return;
+                         selectedIdx = selectedIdx === idx ? -1 : idx;
+                         renderPicker();
+                    });
                     colBtn.addEventListener('click', () => {
-                         st.c = (st.c + 1) % VARIANTS.length;
+                         pushUndo();
+                         st.c = ((st.c || 0) + 1) % VARIANTS.length;
+                         selectedIdx = idx;
                          renderPicker();
                     });
                     rmBtn.addEventListener('click', () => {
+                         pushUndo();
                          stems.splice(idx, 1);
+                         if (selectedIdx >= stems.length) selectedIdx = stems.length - 1;
                          renderPicker();
                     });
                     stemChips.appendChild(chip);
                });
 
+               renderInspector();
                syncCreateButton(flashMax);
           }
 
+          inspScale.addEventListener('change', () => pushUndo());
+          inspScale.addEventListener('input', () => {
+               if (!stems[selectedIdx]) return;
+               stems[selectedIdx].scale = Number(inspScale.value) / 100;
+               syncCreateButton();
+          });
+          inspRot.addEventListener('change', () => pushUndo());
+          inspRot.addEventListener('input', () => {
+               if (!stems[selectedIdx]) return;
+               stems[selectedIdx].rot = Number(inspRot.value);
+               syncCreateButton();
+          });
+          document.getElementById('inspLeftBtn').addEventListener('click', () => {
+               if (selectedIdx <= 0) return;
+               pushUndo();
+               [stems[selectedIdx - 1], stems[selectedIdx]] = [stems[selectedIdx], stems[selectedIdx - 1]];
+               selectedIdx--;
+               renderPicker();
+          });
+          document.getElementById('inspRightBtn').addEventListener('click', () => {
+               if (selectedIdx < 0 || selectedIdx >= stems.length - 1) return;
+               pushUndo();
+               [stems[selectedIdx + 1], stems[selectedIdx]] = [stems[selectedIdx], stems[selectedIdx + 1]];
+               selectedIdx++;
+               renderPicker();
+          });
+          document.getElementById('inspDupBtn').addEventListener('click', () => {
+               const cur = stems[selectedIdx];
+               if (!cur || stems.length >= 5) return;
+               pushUndo();
+               stems.splice(selectedIdx + 1, 0, { ...cur });
+               selectedIdx++;
+               renderPicker();
+          });
+
+          function renderSavedList() {
+               const saved = loadSavedBouquets(VALID_IDS);
+               savedRow.textContent = '';
+               if (!saved.length) return;
+               const lbl = document.createElement('span');
+               lbl.className = 'privacy-hint';
+               lbl.textContent = 'Saved:';
+               savedRow.appendChild(lbl);
+               saved.forEach(item => {
+                    const box = document.createElement('span');
+                    box.className = 'saved-item';
+                    const loadBtn = document.createElement('button');
+                    loadBtn.type = 'button';
+                    loadBtn.className = 'chip-rm';
+                    loadBtn.style.fontSize = '10px';
+                    loadBtn.style.color = 'var(--text)';
+                    loadBtn.textContent = item.name;
+                    loadBtn.title = `Load saved bouquet (${item.stems.length} stems)`;
+                    loadBtn.addEventListener('click', () => {
+                         pushUndo();
+                         stems = item.stems.map(s => ({ ...s }));
+                         arrangement = item.arrangement;
+                         noteText = item.note || '';
+                         noteInput.value = noteText;
+                         selectedIdx = 0;
+                         syncArrButtons();
+                         renderPicker();
+                         const sw = document.querySelector(`.swatch[data-pal="${item.moodKey}"]`);
+                         if (sw && hasCreated) sw.click();
+                    });
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'chip-rm';
+                    delBtn.textContent = '×';
+                    delBtn.setAttribute('aria-label', `Delete saved bouquet ${item.name}`);
+                    delBtn.addEventListener('click', () => {
+                         deleteSavedBouquet(item.id, VALID_IDS);
+                         renderSavedList();
+                    });
+                    box.append(loadBtn, delBtn);
+                    savedRow.appendChild(box);
+               });
+          }
+
+          saveBouquetBtn.addEventListener('click', () => {
+               if (!stems.length) return;
+               const activeSw = document.querySelector('.swatch.active');
+               const moodKey = activeSw ? activeSw.dataset.pal : 'natural';
+               const label = noteText
+                    ? noteText.slice(0, 18)
+                    : `${SPECIES.find(s => s.id === stems[0].id)?.name || 'Bouquet'} (${stems.length})`;
+               saveBouquetEntry({ id: `bq-${Date.now()}`, name: label, stems, arrangement, moodKey, note: noteText }, VALID_IDS);
+               renderSavedList();
+               if (privacyHint) {
+                    privacyHint.classList.remove('warn');
+                    privacyHint.textContent = `Saved “${label}” locally in your browser.`;
+               }
+          });
+
+          occasionSelect.addEventListener('change', () => {
+               const occ = OCCASION_PRESETS[occasionSelect.value];
+               occasion = occ ? occ.id : '';
+               if (!occ) { syncCreateButton(); return; }
+               pushUndo();
+               stems = occ.stems.map(s => ({ ...s }));
+               arrangement = occ.arrangement;
+               if (!noteInput.value.trim()) {
+                    noteText = occ.defaultNote;
+                    noteInput.value = noteText;
+               }
+               giftWrap = true;
+               giftWrapToggle.checked = true;
+               selectedIdx = 0;
+               syncArrButtons();
+               renderPicker();
+          });
+
           document.getElementById('randomBtn').addEventListener('click', () => {
+               pushUndo();
                stems = [];
                const count = 3 + ((Math.random() * 2) | 0);
                for (let i = 0; i < count; i++) {
                     const sp = SPECIES[(Math.random() * SPECIES.length) | 0];
-                    stems.push({ id: sp.id, c: 0 });
+                    stems.push({ id: sp.id, c: (Math.random() * VARIANTS.length) | 0, scale: 0.9 + Math.random() * 0.25, rot: Math.round((Math.random() - 0.5) * 28) });
                }
+               selectedIdx = 0;
                renderPicker();
           });
 
           document.getElementById('clearBtn').addEventListener('click', () => {
+               pushUndo();
                stems = [];
+               selectedIdx = -1;
                renderPicker();
           });
 
-          noteInput.addEventListener('input', () => {
-               noteText = sanitizeNote(noteInput.value);
-               syncCreateButton();
-          });
-
-          document.querySelectorAll('[data-arr]').forEach(btn => {
-               btn.addEventListener('click', () => {
-                    document.querySelectorAll('[data-arr]').forEach(b => {
-                         b.classList.remove('on');
-                         b.setAttribute('aria-pressed', 'false');
-                    });
-                    btn.classList.add('on');
-                    btn.setAttribute('aria-pressed', 'true');
-                    arrangement = btn.dataset.arr;
-                    syncCreateButton();
-               });
-          });
+          toInput.addEventListener('input', () => { toName = sanitizeText(toInput.value, MAX_NAME_LENGTH); syncCreateButton(); });
+          fromInput.addEventListener('input', () => { fromName = sanitizeText(fromInput.value, MAX_NAME_LENGTH); syncCreateButton(); });
+          noteInput.addEventListener('input', () => { noteText = sanitizeNote(noteInput.value); syncCreateButton(); });
+          giftWrapToggle.addEventListener('change', () => { giftWrap = giftWrapToggle.checked; syncCreateButton(); });
+          giftFxToggle.addEventListener('change', () => { giftFx = giftFxToggle.checked; syncCreateButton(); });
 
           hideComposerBtn.addEventListener('click', () => {
                composerEl.classList.add('collapsed');
@@ -551,12 +1055,12 @@
           });
 
           const decodeShareParams = (rawHash, rawSearch) =>
-               decodeBouquetShare(rawHash, rawSearch, SPECIES.map(s => s.id), Object.keys(PALETTES), VARIANTS.length);
+               decodeBouquetShare(rawHash, rawSearch, VALID_IDS, Object.keys(PALETTES), VARIANTS.length);
 
           window.BouquetShare = { decodeShareParams, sanitizeNote };
 
-          // Parse URL fragment first (#v=2&...) or legacy query string (?picks=...) BEFORE initFlower!
           let initialMoodKey = 'natural';
+          let openAsEnvelope = false;
           function loadFromUrl() {
                const decoded = decodeShareParams(location.hash, location.search);
                if (decoded.warnings.length && privacyHint) {
@@ -570,17 +1074,19 @@
                stems = decoded.stems;
                if (decoded.arr) {
                     arrangement = decoded.arr;
-                    document.querySelectorAll('[data-arr]').forEach(b => {
-                         const match = b.dataset.arr === arrangement;
-                         b.classList.toggle('on', match);
-                         b.setAttribute('aria-pressed', match ? 'true' : 'false');
-                    });
+                    syncArrButtons();
                }
                if (decoded.mood) initialMoodKey = decoded.mood;
-               if (decoded.note) {
-                    noteText = decoded.note;
-                    noteInput.value = noteText;
-               }
+               if (decoded.note) { noteText = decoded.note; noteInput.value = noteText; }
+               if (decoded.to) { toName = decoded.to; toInput.value = toName; }
+               if (decoded.from) { fromName = decoded.from; fromInput.value = fromName; }
+               if (decoded.occasion) { occasion = decoded.occasion; occasionSelect.value = occasion; }
+               giftWrap = Boolean(decoded.gift);
+               giftWrapToggle.checked = giftWrap;
+               giftFx = decoded.fx !== false;
+               giftFxToggle.checked = giftFx;
+               openAsEnvelope = Boolean(decoded.gift);
+
                hasCreated = true;
                activeSignature = currentSig();
                composerEl.classList.remove('centered');
@@ -592,35 +1098,78 @@
           }
           loadFromUrl();
 
-          addEventListener('hashchange', () => {
-               const ok = loadFromUrl();
-               renderPicker();
-               if (ok) {
-                    updateDedicationAndUrl();
-                    const sw = document.querySelector(`.swatch[data-pal="${initialMoodKey}"]`) || document.querySelector('.swatch.active');
-                    if (sw) sw.click();
-               } else {
-                    composerEl.classList.remove('collapsed');
-                    showComposerBtn.classList.remove('visible');
+          function showGiftEnvelope() {
+               const occObj = occasion ? OCCASION_PRESETS[occasion] : null;
+               envOccasion.textContent = occObj ? occObj.greeting : 'A Nocturne Herbarium Gift';
+               envGreeting.textContent = toName ? `For ${toName}` : 'A Botanical Bouquet Chosen For You';
+               envSender.textContent = fromName ? `With warmth from ${fromName}` : 'Click below to awaken the blooms';
+               envSoundCheck.checked = giftFx;
+               envGlowCheck.checked = giftFx;
+               composerEl.classList.add('collapsed');
+               showComposerBtn.classList.remove('visible');
+               replayGiftBtn.classList.remove('visible');
+               giftEnvelopeOverlay.classList.remove('closing');
+               giftEnvelopeOverlay.classList.add('open');
+          }
+
+          openGiftBtn.addEventListener('click', () => {
+               const useSound = envSoundCheck.checked;
+               const useGlow = envGlowCheck.checked;
+               const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+               giftEnvelopeOverlay.classList.add('closing');
+               setTimeout(() => {
+                    giftEnvelopeOverlay.classList.remove('open', 'closing');
+               }, rm ? 30 : 520);
+
+               hasCreated = true;
+               updateDedicationAndUrl();
+               replayGiftBtn.classList.add('visible');
+               showComposerBtn.classList.add('visible');
+               if (engine) {
+                    engine.setAtmo(useGlow ? 1 : 0, true);
+                    if (useSound && engine.sound) {
+                         engine.sound.enable();
+                         if (engine.ui?.soundBtn) {
+                              engine.ui.soundBtn.classList.add('on');
+                              engine.ui.soundBtn.textContent = 'Sound On';
+                              engine.ui.soundBtn.setAttribute('aria-pressed', 'true');
+                         }
+                    }
+                    const active = document.querySelector('.swatch.active') || document.querySelector('.swatch');
+                    if (active) active.click();
+                    else engine.triggerBloom();
                }
           });
 
-          renderPicker();
+          replayGiftBtn.addEventListener('click', showGiftEnvelope);
+          previewGiftBtn.addEventListener('click', () => {
+               if (!stems.length) return;
+               hasCreated = true;
+               activeSignature = currentSig();
+               showGiftEnvelope();
+          });
 
-          // Reorder PALETTES if initialMoodKey came from URL so initFlower selects it immediately
+          renderPicker();
+          renderSavedList();
+
           const orderedPalettes = {};
           if (PALETTES[initialMoodKey]) orderedPalettes[initialMoodKey] = PALETTES[initialMoodKey];
           for (const k of Object.keys(PALETTES)) orderedPalettes[k] = PALETTES[k];
 
-          E.initFlower({
+          engine = E.initFlower({
                slug: 'bouquet',
                title: 'Bouquet',
-               latin: 'Choose 1–5 Stems · Click Create to Bloom',
+               latin: 'Choose Stems · Click Create to Bloom',
                palettes: orderedPalettes,
                buildScene,
                bloomDuration: 6.4,
                morphDur: 0.38,
                yOff: 0.14,
+               info: {
+                    composition: `${ARRANGEMENT_OPTIONS.find(a => a.id === arrangement)?.label || arrangement} · ${stems.length} stems`,
+                    variety: stems.map(s => SPECIES.find(sp => sp.id === s.id)?.name).filter(Boolean).join(', ') || 'Select 1–5 species from the studio',
+                    math: 'Combines individual species Bezier/Fibonacci petal algorithms into multi-stem world frames joined by binned gossamer threads.'
+               },
                statusFor: (b, pal) => {
                     if (!hasCreated) return `${pal.name} · Choose stems and click Create`;
                     if (b < 0.05) return `${pal.name} · Bud (${stems.length} stems)`;
@@ -632,27 +1181,65 @@
 
           function updateDedicationAndUrl() {
                noteText = sanitizeNote(noteInput.value);
-               if (noteText) {
-                    dedicationBanner.textContent = `“${noteText}”`;
+               toName = sanitizeText(toInput.value, MAX_NAME_LENGTH);
+               fromName = sanitizeText(fromInput.value, MAX_NAME_LENGTH);
+               dedicationBanner.textContent = '';
+
+               if (noteText || toName || fromName) {
+                    if (noteText) {
+                         const q = document.createElement('div');
+                         q.className = 'ded-quote';
+                         q.textContent = `“${noteText}”`;
+                         dedicationBanner.appendChild(q);
+                    }
+                    if (toName || fromName) {
+                         const meta = document.createElement('div');
+                         meta.className = 'ded-meta';
+                         meta.textContent = [toName ? `For ${toName}` : '', fromName ? `From ${fromName}` : ''].filter(Boolean).join(' · ');
+                         dedicationBanner.appendChild(meta);
+                    }
                     dedicationBanner.classList.add('visible');
                } else {
-                    dedicationBanner.textContent = '';
                     dedicationBanner.classList.remove('visible');
                }
+
                const activeSw = document.querySelector('.swatch.active');
                const moodKey = activeSw ? activeSw.dataset.pal : 'natural';
-               const frag = encodeBouquetShare({ stems, arrangement, moodKey, note: noteText });
+               const frag = encodeBouquetShare({
+                    stems, arrangement, moodKey, note: noteText,
+                    gift: giftWrap, to: toName, from: fromName, occasion, fx: giftFx
+               });
                const base = location.href.split('#')[0].split('?')[0];
                lastShareUrl = base + frag;
                try { history.replaceState(null, '', location.search ? (location.pathname + frag) : frag); } catch (_) {}
           }
+
           if (hasCreated) {
                updateDedicationAndUrl();
-               if (window.innerWidth <= 720) {
+               if (openAsEnvelope) {
+                    showGiftEnvelope();
+               } else if (window.innerWidth <= 720) {
                     composerEl.classList.add('collapsed');
                     showComposerBtn.classList.add('visible');
                }
           }
+
+          addEventListener('hashchange', () => {
+               const ok = loadFromUrl();
+               renderPicker();
+               if (ok) {
+                    updateDedicationAndUrl();
+                    if (openAsEnvelope) {
+                         showGiftEnvelope();
+                    } else {
+                         const sw = document.querySelector(`.swatch[data-pal="${initialMoodKey}"]`) || document.querySelector('.swatch.active');
+                         if (sw) sw.click();
+                    }
+               } else {
+                    composerEl.classList.remove('collapsed');
+                    showComposerBtn.classList.remove('visible');
+               }
+          });
 
           composeBtn.addEventListener('click', () => {
                if (!stems.length) return;
@@ -663,6 +1250,7 @@
                hideComposerBtn.style.display = 'inline-flex';
                copyLinkBtn.style.display = 'inline-flex';
                if (canNativeShare) shareLinkBtn.style.display = 'inline-flex';
+               if (giftWrap) replayGiftBtn.classList.add('visible');
                if (window.innerWidth <= 720) {
                     composerEl.classList.add('collapsed');
                     showComposerBtn.classList.add('visible');
@@ -699,7 +1287,9 @@
                     copyLinkBtn.textContent = 'Copied!';
                     if (privacyHint) {
                          privacyHint.classList.remove('warn');
-                         privacyHint.textContent = 'Link copied to clipboard (fragment-only; unencrypted).';
+                         privacyHint.textContent = giftWrap
+                              ? 'Gift envelope link copied (fragment-only; unencrypted).'
+                              : 'Link copied to clipboard (fragment-only; unencrypted).';
                     }
                     setTimeout(() => { copyLinkBtn.textContent = 'Copy Link'; }, 1800);
                };
@@ -730,7 +1320,7 @@
                          return;
                     }
                     navigator.share({
-                         title: 'Nocturne Herbarium Bouquet',
+                         title: 'Nocturne Herbarium Gift',
                          text: noteText ? `“${noteText}” — A digital bouquet for you` : 'A custom procedural bouquet bloomed for you',
                          url: lastShareUrl
                     }).catch(() => {});

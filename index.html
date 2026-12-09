@@ -470,11 +470,13 @@
                     <button type="button" class="pill" data-filter="radial" aria-pressed="false">Radial &amp; Cupped (10)</button>
                     <button type="button" class="pill" data-filter="branch" aria-pressed="false">Branch &amp; Trailing (5)</button>
                     <button type="button" class="pill" data-filter="exotic" aria-pressed="false">Nocturnal &amp; Exotic (6)</button>
+                    <button type="button" class="pill" data-filter="favorites" aria-pressed="false" id="favFilterBtn">♥ Favorites (0)</button>
                </div>
                <button type="button" class="surprise-btn" id="surpriseBtn">Surprise Me ✦</button>
           </div>
 
           <section class="grid" id="grid"></section>
+          <p id="emptyState" class="lead" style="display:none; text-align:center; margin:36px auto; font-size:13px;">No favorited specimens yet — open any flower and tap ♡ to bookmark it here.</p>
 
           <footer>
                Drag to orbit · Scroll/Pinch zoom · Space pause · R re-bloom · L speed/loop (1×/0.5×/Loop) · A atmo · T theme · M sound · S save PNG
@@ -483,15 +485,21 @@
 
      <script type="module">
           import { SPECIES_CATALOG as FLOWERS } from './src/species/registry.js';
+          import { loadPrefs } from './src/storage/prefs.js';
 
           const grid = document.getElementById('grid');
+          const emptyState = document.getElementById('emptyState');
+          const favFilterBtn = document.getElementById('favFilterBtn');
           const glowVeil = document.getElementById('glowVeil');
+          const favSet = new Set(loadPrefs().favorites || []);
+          favFilterBtn.textContent = `♥ Favorites (${favSet.size})`;
           const previews = [];
 
           for (const f of FLOWERS) {
                const card = document.createElement('a');
                card.className = 'card';
                card.href = f.file;
+               card.dataset.id = f.id;
                card.dataset.tags = f.tags.join(' ');
                card.style.setProperty('--card-glow', f.glow);
 
@@ -503,7 +511,7 @@
                canvas.setAttribute('aria-hidden', 'true');
                const badge = document.createElement('span');
                badge.className = 'badge';
-               badge.textContent = f.badge;
+               badge.textContent = favSet.has(f.id) ? `♥ ${f.badge}` : f.badge;
                stageDiv.append(canvas, badge);
 
                const bodyDiv = document.createElement('div');
@@ -571,10 +579,15 @@
                     btn.classList.add('active');
                     btn.setAttribute('aria-pressed', 'true');
                     const filter = btn.dataset.filter;
+                    let visibleCount = 0;
                     document.querySelectorAll('.card').forEach(card => {
-                         const match = filter === 'all' || card.dataset.tags.split(' ').includes(filter);
+                         const match = filter === 'favorites'
+                              ? favSet.has(card.dataset.id)
+                              : (filter === 'all' || card.dataset.tags.split(' ').includes(filter));
                          card.classList.toggle('hidden', !match);
+                         if (match) visibleCount++;
                     });
+                    emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
                });
           });
 

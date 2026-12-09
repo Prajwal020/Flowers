@@ -100,17 +100,27 @@ test.describe('Interactive Controls, Settings, Themes, Audio, Snapshots & Action
           await page.keyboard.press(' ');
           await expect(page.locator('#pauseBtn')).toHaveText('Pause');
 
-          // Settings modal & Quality persistence
+          // Settings modal, atmosphere presets, Info card & Favorites persistence
+          await page.locator('#infoBtn').click();
+          await expect(page.locator('.info-panel')).toHaveClass(/open/);
+          await expect(page.locator('.info-panel')).toContainText('Native Origin');
+          await page.locator('#closeInfoBtn').click();
+
+          await page.locator('#favBtn').click();
+          await expect(page.locator('#favBtn')).toHaveAttribute('aria-pressed', 'true');
+
           await page.locator('#settingsBtn').click();
-          await expect(page.locator('[role="dialog"]')).toHaveClass(/open/);
+          await expect(page.locator('[role="dialog"][aria-label*="settings"]')).toHaveClass(/open/);
           await page.locator('.seg-btn[data-qual="low"]').click();
+          await page.locator('.seg-btn[data-preset="breezy"]').click();
           await page.locator('#perfToggleBtn').click();
           await page.locator('#closeSetBtn').click();
           await expect(page.locator('.perf-overlay')).toHaveClass(/open/);
 
-          // Reload confirms persisted low quality & open perf overlay
+          // Reload confirms persisted low quality, favorite state & open perf overlay
           await page.reload();
           await expect(page.locator('.perf-overlay')).toHaveClass(/open/);
+          await expect(page.locator('#favBtn')).toHaveAttribute('aria-pressed', 'true');
           await page.locator('#settingsBtn').click();
           await expect(page.locator('.seg-btn[data-qual="low"]')).toHaveAttribute('aria-pressed', 'true');
 
@@ -147,13 +157,22 @@ test.describe('Bouquet Composer & Secure Fragment Sharing', () => {
           const errors = trackErrors(page);
           await page.goto('/Bouquet.html');
 
-          // Pick 3 stems and enter potentially hazardous XSS string
+          // Pick 3 stems, test Undo/Redo, enter recipient/sender + XSS note, choose Heart layout & Sealed Gift
           const speciesBtns = page.locator('#speciesGrid .sp-btn');
           await speciesBtns.nth(0).click();
           await speciesBtns.nth(1).click();
           await speciesBtns.nth(2).click();
+          await expect(page.locator('#stemChips .stem-chip')).toHaveCount(3);
+          await page.locator('#undoBtn').click();
+          await expect(page.locator('#stemChips .stem-chip')).toHaveCount(2);
+          await page.locator('#redoBtn').click();
+          await expect(page.locator('#stemChips .stem-chip')).toHaveCount(3);
+
+          await page.locator('#toInput').fill('Elena');
+          await page.locator('#fromInput').fill('Prajwal');
           await page.locator('#noteInput').fill('<script>alert(1)</script> For You');
-          await page.locator('[data-arr="crescent"]').click();
+          await page.locator('#giftWrapToggle').check();
+          await page.locator('[data-arr="heart"]').click();
           await page.locator('#composeBtn').click();
 
           await page.waitForTimeout(120);
@@ -161,8 +180,14 @@ test.describe('Bouquet Composer & Secure Fragment Sharing', () => {
           expect(url.search).toBe('');
           expect(url.hash).toMatch(/^#v=2&/);
 
-          // Reload clean page at shared fragment
+          // Simulate fresh recipient page opening the copied #v=2 gift URL
+          await page.goto('about:blank');
           await page.goto('/Bouquet.html' + url.hash);
+          await expect(page.locator('#giftEnvelopeOverlay')).toHaveClass(/open/);
+          await expect(page.locator('#envGreeting')).toContainText('For Elena');
+          await expect(page.locator('#envSender')).toContainText('With warmth from Prajwal');
+          await page.locator('#openGiftBtn').click();
+
           await expect(page.locator('#dedicationBanner')).toContainText('<script>alert(1)</script> For You');
           await expect(page.locator('#dedicationBanner script')).toHaveCount(0);
           await expect(page.locator('#stemChips .stem-chip')).toHaveCount(3);
@@ -174,7 +199,8 @@ test.describe('Bouquet Composer & Secure Fragment Sharing', () => {
           expect(migrated.search).toBe('');
           expect(migrated.hash).toContain('mood=golden');
 
-          // Test corrupted URL shows warning notice cleanly
+          // Test corrupted URL shows warning notice cleanly via fresh navigation
+          await page.goto('about:blank');
           await page.goto('/Bouquet.html#v=2&picks=invalid_species:99');
           await expect(page.locator('#privacyHint')).toHaveClass(/warn/);
           expect(errors).toEqual([]);
@@ -182,12 +208,15 @@ test.describe('Bouquet Composer & Secure Fragment Sharing', () => {
 });
 
 test.describe('Botanical Tour & Accessibility / Recovery Edge Cases', () => {
-     test('Tour advances slides cleanly without console errors', async ({ page }) => {
+     test('Tour advances slides, syncs captions & order modes cleanly without console errors', async ({ page }) => {
           const errors = trackErrors(page);
           await page.goto('/Tour.html');
           await expect(page.locator('#tourInfo')).toContainText('Tour 1 / 17');
+          await expect(page.locator('#tourCaption')).toHaveClass(/visible/);
           await page.locator('#nextBtn').click();
           await expect(page.locator('#tourInfo')).toContainText('Tour 2 / 17');
+          await page.locator('#orderBtn').click();
+          await expect(page.locator('#orderBtn')).toContainText('Shuffle');
           await page.locator('#pauseTourBtn').click();
           await expect(page.locator('#pauseTourBtn')).toHaveAttribute('aria-pressed', 'true');
           expect(errors).toEqual([]);

@@ -5,7 +5,7 @@
 import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder } from '../math/prng.js';
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
-import { loadPrefs, savePrefs } from '../storage/prefs.js';
+import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
 import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
@@ -16,9 +16,9 @@ import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
 export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
 
 const THEMES = [
-     { name: 'Night', bg: [0, 0, 0], ink: 0.0 },
-     { name: 'Twilight', bg: [0.024, 0.032, 0.095], ink: 0.0 },
-     { name: 'Sumi-e', bg: [0.955, 0.935, 0.890], ink: 1.0 }
+     { name: 'Night', key: 'night', bg: [0, 0, 0], ink: 0.0 },
+     { name: 'Twilight', key: 'twilight', bg: [0.024, 0.032, 0.095], ink: 0.0 },
+     { name: 'Sumi-e', key: 'sumie', bg: [0.955, 0.935, 0.890], ink: 1.0 }
 ];
 const ATMOS = ['Still', 'Fireflies', 'Rain'];
 
@@ -145,6 +145,20 @@ export function initFlower(cfg) {
      }
 
      let themeIdx = 0, atmoIdx = 0, contextLost = false, rafId = 0;
+     const initParams = new URLSearchParams(location.search);
+     const initAtmo = initParams.get('atmo');
+     if (initAtmo === 'fireflies') atmoIdx = 1;
+     else if (initAtmo === 'rain') atmoIdx = 2;
+     ui.atmoBtn.textContent = ATMOS[atmoIdx];
+     ui.atmoBtn.classList.toggle('on', atmoIdx !== 0);
+
+     const initTheme = initParams.get('theme');
+     const tFound = THEMES.findIndex(th => th.key === initTheme);
+     if (tFound > 0) themeIdx = tFound;
+     ui.themeBtn.textContent = THEMES[themeIdx].name;
+     ui.themeBtn.classList.toggle('on', themeIdx !== 0);
+     document.body.classList.toggle('ink-mode', THEMES[themeIdx].ink > 0.5);
+
      const morphDur = cfg.morphDur || 0.38;
      const yOff = cfg.yOff !== undefined ? cfg.yOff : 0.15;
      let last = performance.now();
@@ -197,22 +211,31 @@ export function initFlower(cfg) {
           notify(`Speed: ${label}`);
      }
 
-     function cycleAtmo() {
-          atmoIdx = (atmoIdx + 1) % ATMOS.length;
+     function setAtmo(nextIdx, silent = false) {
+          atmoIdx = ((nextIdx % ATMOS.length) + ATMOS.length) % ATMOS.length;
           ui.atmoBtn.textContent = ATMOS[atmoIdx];
           ui.atmoBtn.classList.toggle('on', atmoIdx !== 0);
-          wakeDock();
-          notify(`Atmosphere: ${ATMOS[atmoIdx]}`);
+          sound.setRain(atmoIdx === 2 ? (prefs.atmoDensity ?? 1.0) : 0);
+          if (!silent) notify(`Atmosphere: ${ATMOS[atmoIdx]}`);
      }
 
-     function cycleTheme() {
-          themeIdx = (themeIdx + 1) % THEMES.length;
+     function cycleAtmo() {
+          setAtmo(atmoIdx + 1);
+          wakeDock();
+     }
+
+     function setTheme(nextIdx, silent = false) {
+          themeIdx = ((nextIdx % THEMES.length) + THEMES.length) % THEMES.length;
           const th = THEMES[themeIdx];
           ui.themeBtn.textContent = th.name;
           document.body.classList.toggle('ink-mode', th.ink > 0.5);
           ui.themeBtn.classList.toggle('on', themeIdx !== 0);
+          if (!silent) notify(`Theme: ${th.name}`);
+     }
+
+     function cycleTheme() {
+          setTheme(themeIdx + 1);
           wakeDock();
-          notify(`Theme: ${th.name}`);
      }
 
      function setQuality(qKey) {
@@ -232,6 +255,16 @@ export function initFlower(cfg) {
           ui.perfOverlay.classList.toggle('open', prefs.perfOpen);
           ui.perfToggleBtn.textContent = prefs.perfOpen ? 'On' : 'Off';
           ui.perfToggleBtn.classList.toggle('active', prefs.perfOpen);
+     }
+
+     function toggleFullscreen() {
+          try {
+               if (!document.fullscreenElement) {
+                    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+               } else if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+               }
+          } catch (_) {}
      }
 
      ui.rebloomBtn.addEventListener('click', triggerBloom);
@@ -257,6 +290,7 @@ export function initFlower(cfg) {
      ui.themeBtn.addEventListener('click', cycleTheme);
      ui.soundBtn.addEventListener('click', () => {
           const on = sound.toggle();
+          sound.setRain(on && atmoIdx === 2 ? (prefs.atmoDensity ?? 1.0) : 0);
           ui.soundBtn.classList.toggle('on', on);
           ui.soundBtn.textContent = on ? 'Sound On' : 'Sound';
           ui.soundBtn.setAttribute('aria-pressed', String(on));
@@ -264,17 +298,74 @@ export function initFlower(cfg) {
           notify(on ? 'Audio enabled' : 'Audio muted');
      });
 
+     if (ui.favBtn && ui.speciesMeta) {
+          ui.favBtn.addEventListener('click', () => {
+               const res = toggleFavoriteSpecies(ui.speciesMeta.id);
+               prefs.favorites = res.favorites;
+               ui.favBtn.textContent = res.saved ? '♥' : '♡';
+               ui.favBtn.setAttribute('aria-pressed', String(res.saved));
+               ui.favBtn.classList.toggle('on', res.saved);
+               wakeDock();
+               notify(res.saved ? `Saved ${ui.speciesMeta.name} to favorites` : `Removed ${ui.speciesMeta.name} from favorites`);
+          });
+     }
+
+     const toggleInfo = (force) => {
+          const open = force !== undefined ? force : !ui.infoPanel.classList.contains('open');
+          if (open) toggleSettings(false);
+          ui.infoPanel.classList.toggle('open', open);
+          ui.infoBtn.setAttribute('aria-expanded', String(open));
+          ui.infoBtn.classList.toggle('on', open);
+     };
+
      const toggleSettings = (force) => {
           const open = force !== undefined ? force : !ui.settingsPanel.classList.contains('open');
+          if (open && ui.infoPanel.classList.contains('open')) toggleInfo(false);
           ui.settingsPanel.classList.toggle('open', open);
           ui.settingsBtn.setAttribute('aria-expanded', String(open));
           ui.settingsBtn.classList.toggle('on', open);
      };
+
+     ui.infoBtn.addEventListener('click', () => toggleInfo());
+     ui.closeInfoBtn.addEventListener('click', () => toggleInfo(false));
      ui.settingsBtn.addEventListener('click', () => toggleSettings());
      ui.closeSetBtn.addEventListener('click', () => toggleSettings(false));
+     ui.fullBtn.addEventListener('click', toggleFullscreen);
 
      Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
+     Object.keys(ui.presetBtns).forEach(pKey => {
+          ui.presetBtns[pKey].addEventListener('click', () => {
+               const p = ATMOS_PRESETS[pKey];
+               prefs.windStrength = p.windStrength;
+               prefs.atmoDensity = p.atmoDensity;
+               prefs.glowIntensity = p.glowIntensity;
+               ui.windRange.value = String(Math.round(p.windStrength * 100));
+               ui.atmoRange.value = String(Math.round(p.atmoDensity * 100));
+               ui.glowRange.value = String(Math.round(p.glowIntensity * 100));
+               Object.keys(ui.presetBtns).forEach(k => ui.presetBtns[k].classList.toggle('active', k === pKey));
+               savePrefs(prefs);
+               notify(`Preset: ${p.label}`);
+          });
+     });
+
      ui.perfToggleBtn.addEventListener('click', togglePerfOverlay);
+     ui.windRange.addEventListener('input', () => {
+          prefs.windStrength = clamp(Number(ui.windRange.value) / 100, 0, 2);
+          savePrefs(prefs);
+     });
+     ui.atmoRange.addEventListener('input', () => {
+          prefs.atmoDensity = clamp(Number(ui.atmoRange.value) / 100, 0.2, 1);
+          if (atmoIdx === 2) sound.setRain(prefs.atmoDensity);
+          savePrefs(prefs);
+     });
+     ui.glowRange.addEventListener('input', () => {
+          prefs.glowIntensity = clamp(Number(ui.glowRange.value) / 100, 0.5, 1.8);
+          savePrefs(prefs);
+     });
+     ui.speedRange.addEventListener('input', () => {
+          prefs.bloomSpeed = clamp(Number(ui.speedRange.value) / 100, 0.5, 2.0);
+          savePrefs(prefs);
+     });
      ui.ambVolRange.addEventListener('input', () => {
           prefs.ambientVol = Number(ui.ambVolRange.value) / 100;
           sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
@@ -323,7 +414,7 @@ export function initFlower(cfg) {
 
      addEventListener('keydown', e => {
           const tag = document.activeElement && document.activeElement.tagName;
-          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
           if (e.key === ' ') { ui.pauseBtn.click(); e.preventDefault(); }
           else if (e.key === 'r' || e.key === 'R') triggerBloom();
@@ -334,8 +425,10 @@ export function initFlower(cfg) {
           else if (e.key === 'm' || e.key === 'M') ui.soundBtn.click();
           else if (e.key === 'l' || e.key === 'L') cycleSpeed();
           else if (e.key === 'p' || e.key === 'P') togglePerfOverlay();
+          else if (e.key === 'i' || e.key === 'I') toggleInfo();
+          else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
           else if (e.key === 'b' || e.key === 'B') { if (ui.actionBtn) ui.actionBtn.click(); }
-          else if (e.key === 'Escape') toggleSettings(false);
+          else if (e.key === 'Escape') { toggleSettings(false); toggleInfo(false); }
           else if (e.key === 'ArrowLeft') { camCtrl.nudgeYaw(-0.14); e.preventDefault(); }
           else if (e.key === 'ArrowRight') { camCtrl.nudgeYaw(0.14); e.preventDefault(); }
           else if (e.key === 'ArrowUp') { camCtrl.nudgePitch(-0.12); e.preventDefault(); }
@@ -343,6 +436,13 @@ export function initFlower(cfg) {
           else if (e.key === '+' || e.key === '=') camCtrl.nudgeZoom(1.12);
           else if (e.key === '-' || e.key === '_') camCtrl.nudgeZoom(1 / 1.12);
           else if (e.key === '0') camCtrl.reset();
+     }, sigOpt);
+
+     addEventListener('message', e => {
+          if (e.origin !== location.origin || !e.data || e.data.type !== 'nh:tour-sync') return;
+          if (typeof e.data.atmoIdx === 'number') setAtmo(e.data.atmoIdx, true);
+          if (typeof e.data.themeIdx === 'number') setTheme(e.data.themeIdx, true);
+          if (e.data.action === 'rebloom') triggerBloom();
      }, sigOpt);
 
      cv.addEventListener('webglcontextlost', e => {
@@ -412,7 +512,10 @@ export function initFlower(cfg) {
           gl.uniform1f(U.uInk, inkVal);
           if (U.uPtsKeep) gl.uniform1f(U.uPtsKeep, qSpec.ptsScale);
           if (U.uLineKeep) gl.uniform1f(U.uLineKeep, qSpec.lineScale);
+          if (U.uAtmoKeep) gl.uniform1f(U.uAtmoKeep, Math.min(1.0, qSpec.atmoScale * (prefs.atmoDensity ?? 1.0)));
           if (U.uMotion) gl.uniform1f(U.uMotion, motionVal);
+          if (U.uWind) gl.uniform1f(U.uWind, prefs.windStrength ?? 1.0);
+          if (U.uGlow) gl.uniform1f(U.uGlow, prefs.glowIntensity ?? 1.0);
           gl.uniform2f(U.uMouseNDC, camCtrl.mouse.ndcX, camCtrl.mouse.ndcY);
           gl.uniform2f(U.uMouseVel, camCtrl.mouse.vx, camCtrl.mouse.vy);
           const cu = (dynamicState && dynamicState.custom) || [0, 0, 0, 0];
@@ -424,10 +527,10 @@ export function initFlower(cfg) {
           const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
           last = now;
 
-          const { t, bloom, pulse } = bloomCtrl.step(dt);
+          const { t, bloom, pulse } = bloomCtrl.step(dt * (prefs.bloomSpeed ?? 1.0));
           const st = bloomCtrl.getState();
           const { zoom, windSpeed } = camCtrl.step(dt);
-          sound.updateWind(windSpeed);
+          sound.updateWind(windSpeed * (prefs.windStrength ?? 1.0));
 
           if (!st.scrubbing) ui.bloomRange.value = Math.round(bloom * 1000);
           ui.stageLabel.textContent = `${Math.round(bloom * 100)}%`;
@@ -439,15 +542,16 @@ export function initFlower(cfg) {
                               : `${currentPalette.name} · Full Bloom`);
 
           const motionVal = reducedMotion ? 0.08 : 1.0;
+          const windMul = prefs.windStrength ?? 1.0;
           const track = cfg.trackMouse || 0;
-          const ay = Math.sin(t * 0.23) * 0.10 * motionVal + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
-          const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
+          const ay = Math.sin(t * 0.23) * 0.10 * motionVal * windMul + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
+          const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal * windMul + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
           const R = rotationMatrix(ay, ax);
           const asp = cv.width / cv.height;
           const qSpec = perfMgr.getSpec();
           const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
           const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qSpec.ptsScale) * 0.35);
-          const hairVal = 1.0 + 0.45 * motionVal * Math.sin(t * 0.55);
+          const hairVal = 1.0 + 0.45 * motionVal * windMul * Math.sin(t * 0.55);
 
           if (cfg.onFrame && !st.paused) {
                cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
@@ -542,5 +646,5 @@ export function initFlower(cfg) {
      }
 
      rafId = requestAnimationFrame(frameLoop);
-     return { destroy, bloomCtrl, camCtrl, perfMgr };
+     return { destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme };
 }

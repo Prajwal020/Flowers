@@ -6,7 +6,7 @@ export const BASE_VS = `
 attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
 attribute vec4 aSF;
 uniform mat3 uR;
-uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk, uPtsKeep, uLineKeep, uMotion;
+uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk, uPtsKeep, uLineKeep, uAtmoKeep, uMotion, uWind, uGlow;
 uniform vec2 uMouseNDC, uMouseVel;
 varying vec4 vC;
 varying float vMode;
@@ -40,9 +40,9 @@ void main(){
 
   // Atmosphere: Rain streaks (-5.0)
   if (uCoord < -4.5) {
-    if (s > uLineKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 1.0; return; }
+    if (s > uAtmoKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 1.0; return; }
     float fall = fract(uT * uMotion * (0.45 + 0.35 * s) + delay);
-    vec3 p = aPos0 + vec3(-0.32, -4.5, 0.0) * fall + aPos1 * tip;
+    vec3 p = aPos0 + vec3(-0.32 * uWind, -4.5, 0.0) * fall + aPos1 * tip;
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
@@ -55,11 +55,11 @@ void main(){
 
   // Atmosphere: Blinking Fireflies (-4.0) with bloom gather & cursor lantern attraction
   if (uCoord < -3.5) {
-    if (s > uPtsKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 2.0; return; }
+    if (s > uAtmoKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 2.0; return; }
     float life = fract(uT * 0.035 * uMotion + s * 15.1);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
     p = mix(p, p * 0.72 + vec3(0.0, 0.22, 0.18), 0.36 * uBloom);
-    p += 0.14 * uMotion * flow(p * 1.1, uT * 0.8);
+    p += 0.14 * uMotion * uWind * flow(p * 1.1, uT * 0.8);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
@@ -70,7 +70,7 @@ void main(){
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
     float blink = pow(0.5 + 0.5 * sin(uT * uMotion * (1.7 + s * 2.1) + delay * 40.0), 2.5);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
-    vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
+    vec3 col = mix(aCol1 * uGlow, vec3(0.74, 0.44, 0.08), uInk);
     vC = vec4(col, uAlpha * (0.14 + 0.86 * blink) * sin(life * 3.14159));
     vMode = 2.0;
     return;
@@ -92,7 +92,7 @@ void main(){
     float spd = isPetal > 0.5 ? 0.048 : mix(0.06, 0.032, isAmbient);
     float life = fract(uT * spd * uMotion + s * 13.7);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 24.0);
-    p += 0.08 * uMotion * flow(p * 1.3, uT * 0.9);
+    p += 0.08 * uMotion * uWind * flow(p * 1.3, uT * 0.9);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
@@ -103,7 +103,7 @@ void main(){
     float fade = sin(life * 3.14159);
     float pScale = isPetal > 0.5 ? 3.2 : mix(1.4, 2.2, isAmbient);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * pScale * (0.65 + 0.55 * s);
-    vec3 col = aCol1 * (1.0 + 0.35 * uPulse);
+    vec3 col = aCol1 * uGlow * (1.0 + 0.35 * uPulse);
     col = mix(col, toInk(col), uInk);
     vC = vec4(col, uAlpha * vis * fade * mix(0.92, 0.48, isAmbient - isPetal * 0.4));
     vMode = isPetal > 0.5 ? 3.0 + fract(uT * 0.16 * uMotion + s * 7.3) : 2.0;
@@ -147,14 +147,14 @@ void main(){
   b = clamp(b, 0.0, 1.02);
 
   vec3 p = bloomPos(aPos0, aPos1, aPos2, b);
-  float breathScale = (0.65 + 0.35 * b) * uMotion;
+  float breathScale = (0.65 + 0.35 * b) * uMotion * uWind;
   p += 0.042 * breathScale * flow(p, uT);
   p += 0.011 * breathScale * flow(p * 3.7 + 4.0, uT * 1.9);
-  p += 0.003 * uMotion * vec3(sin(uT * 2.3 + s * 90.0), cos(uT * 2.9 + s * 70.0), sin(uT * 1.7 + s * 50.0));
+  p += 0.003 * uMotion * uWind * vec3(sin(uT * 2.3 + s * 90.0), cos(uT * 2.9 + s * 70.0), sin(uT * 1.7 + s * 50.0));
 
   float hairScale = 0.22 + 0.78 * smoothstep(0.10, 0.92, b);
-  vec3 hv = aVec * uHair * hairScale * (0.7 + 0.5 * uMotion * sin(uT * 1.4 + s * 40.0));
-  hv += length(aVec) * 0.38 * hairScale * uMotion * vec3(sin(uT * 2.1 + s * 61.0), cos(uT * 1.7 + s * 47.0), sin(uT * 1.3 + s * 29.0));
+  vec3 hv = aVec * uHair * hairScale * (0.7 + 0.5 * uMotion * uWind * sin(uT * 1.4 + s * 40.0));
+  hv += length(aVec) * 0.38 * hairScale * uMotion * uWind * vec3(sin(uT * 2.1 + s * 61.0), cos(uT * 1.7 + s * 47.0), sin(uT * 1.3 + s * 29.0));
   p += tip * hv;
 
   vec3 q = uR * p;
@@ -174,8 +174,8 @@ void main(){
 
   float colReveal = smoothstep(0.08, 0.85, b);
   vec3 col = mix(aCol0, aCol1, colReveal);
-  float openingGlow = sin(raw * 3.14159) * 0.22;
-  float pulseGlow = uPulse * 0.25 * (0.5 + 0.5 * sin(uCoord * 6.0 + s * 10.0));
+  float openingGlow = sin(raw * 3.14159) * 0.22 * uGlow;
+  float pulseGlow = uPulse * 0.25 * (0.5 + 0.5 * sin(uCoord * 6.0 + s * 10.0)) * uGlow;
   col = min(vec3(1.0), col * (1.0 + openingGlow + pulseGlow));
   col = mix(col, toInk(col), uInk);
 
@@ -218,8 +218,8 @@ void main(){
 export const ATTRIB_NAMES = ['aPos0', 'aPos1', 'aPos2', 'aCol0', 'aCol1', 'aVec', 'aSF'];
 export const UNIFORM_NAMES = [
      'uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair',
-     'uZoom', 'uPulse', 'uDur', 'uYOff', 'uInk', 'uPtsKeep', 'uLineKeep', 'uMotion',
-     'uMouseNDC', 'uMouseVel', 'uCustom'
+     'uZoom', 'uPulse', 'uDur', 'uYOff', 'uInk', 'uPtsKeep', 'uLineKeep', 'uAtmoKeep',
+     'uMotion', 'uWind', 'uGlow', 'uMouseNDC', 'uMouseVel', 'uCustom'
 ];
 
 export function compileShader(gl, type, src) {

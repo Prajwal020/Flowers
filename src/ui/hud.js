@@ -1,6 +1,9 @@
 /**
- * @fileoverview XSS-safe HUD construction, Display & Audio popover, Performance HUD, and WebGL fallback UI.
+ * @fileoverview XSS-safe HUD construction, Botanical Info Card, Settings popover, Performance HUD, and WebGL fallback UI.
  */
+
+import { ATMOS_PRESETS } from '../storage/prefs.js';
+import { SPECIES_CATALOG } from '../species/registry.js';
 
 export function mkEl(tag, cls, text) {
      const el = document.createElement(tag);
@@ -20,6 +23,20 @@ export function renderWebGLFallback(title) {
      return fb;
 }
 
+function makeRangeRow(id, labelText, min, max, value) {
+     const row = mkEl('div', 'setting-row');
+     const lbl = mkEl('label', '', labelText);
+     lbl.setAttribute('for', id);
+     const input = mkEl('input');
+     input.id = id;
+     input.type = 'range';
+     input.min = String(min);
+     input.max = String(max);
+     input.value = String(value);
+     row.append(lbl, input);
+     return { row, input };
+}
+
 export function buildHUD(cfg, palettes, prefs) {
      if (location.search.includes('embed=1')) document.body.classList.add('embed-mode');
      const hud = mkEl('div', 'hud');
@@ -31,6 +48,14 @@ export function buildHUD(cfg, palettes, prefs) {
 
      const toast = mkEl('div', 'toast');
      toast.setAttribute('role', 'status');
+
+     const speciesMeta = cfg.slug === 'bouquet'
+          ? null
+          : SPECIES_CATALOG.find(s =>
+               s.id === cfg.slug ||
+               s.bouquetId === cfg.slug ||
+               s.file.toLowerCase() === (location.pathname.split('/').pop() || '').toLowerCase()
+          );
 
      const topLeft = mkEl('div', 'top-left');
      const backLink = mkEl('a', 'back-link', '← Gallery');
@@ -46,7 +71,7 @@ export function buildHUD(cfg, palettes, prefs) {
 
      const hint = mkEl('div', 'hint');
      const hintLine1 = mkEl('div', '', cfg.hintLine1 || 'Drag/Arrows orbit · Scroll/Pinch zoom · 0 reset');
-     const hintLine2 = mkEl('div', '', cfg.hintLine2 || 'R re-bloom · L speed/loop · A atmo · T theme · P stats · H UI');
+     const hintLine2 = mkEl('div', '', cfg.hintLine2 || 'R re-bloom · L speed/loop · I lore · A atmo · T theme · P stats');
      hint.append(hintLine1, hintLine2);
 
      const dock = mkEl('nav', 'dock active');
@@ -103,23 +128,41 @@ export function buildHUD(cfg, palettes, prefs) {
      const themeBtn = makeBtn('themeBtn', 'Night', 'Cycle background theme: Night, Twilight, Sumi-e (T)');
      const soundBtn = makeBtn('soundBtn', 'Sound', 'Toggle generative sound (M)');
      soundBtn.setAttribute('aria-pressed', 'false');
-     const settingsBtn = makeBtn('settingsBtn', '⚙', 'Graphics, audio, and performance settings');
+
+     let favBtn = null;
+     if (speciesMeta) {
+          const isFav = Array.isArray(prefs.favorites) && prefs.favorites.includes(speciesMeta.id);
+          favBtn = makeBtn('favBtn', isFav ? '♥' : '♡', 'Toggle favorite specimen');
+          favBtn.setAttribute('aria-label', `Favorite ${speciesMeta.name}`);
+          favBtn.setAttribute('aria-pressed', String(isFav));
+          if (isFav) favBtn.classList.add('on');
+     }
+
+     const infoBtn = makeBtn('infoBtn', 'Info', 'Botanical notes & math card (I)');
+     infoBtn.setAttribute('aria-expanded', 'false');
+     const settingsBtn = makeBtn('settingsBtn', '⚙', 'Graphics, atmosphere, and audio settings');
      settingsBtn.setAttribute('aria-expanded', 'false');
      const snapBtn = makeBtn('snapBtn', 'Save', 'Save PNG snapshot (S)');
 
      const sep = () => mkEl('div', 'sep');
      dock.append(rebloomBtn, pauseBtn, speedBtn);
      if (actionBtn) dock.append(actionBtn);
-     dock.append(sep(), scrubber, sep(), palDiv, sep(), atmoBtn, themeBtn, soundBtn, settingsBtn, snapBtn);
+     dock.append(sep(), scrubber, sep(), palDiv, sep(), atmoBtn, themeBtn, soundBtn, infoBtn);
+     if (favBtn) dock.append(favBtn);
+     dock.append(settingsBtn, snapBtn);
 
+     // Settings popover
      const settingsPanel = mkEl('div', 'settings-panel');
      settingsPanel.setAttribute('role', 'dialog');
-     settingsPanel.setAttribute('aria-label', 'Graphics and audio settings');
+     settingsPanel.setAttribute('aria-label', 'Display, atmosphere, and audio settings');
 
      const sHead = mkEl('div', 'settings-head');
-     sHead.append(mkEl('span', '', 'Display & Audio'));
+     sHead.append(mkEl('span', '', 'Display, Atmosphere & Audio'));
+     const sHeadBtns = mkEl('div', 'seg-group');
+     const fullBtn = makeBtn('fullBtn', '⛶', 'Toggle fullscreen (F)', 'seg-btn');
      const closeSetBtn = makeBtn('closeSetBtn', '✕', 'Close settings', 'seg-btn');
-     sHead.append(closeSetBtn);
+     sHeadBtns.append(fullBtn, closeSetBtn);
+     sHead.append(sHeadBtns);
 
      const qualRow = mkEl('div', 'setting-row');
      qualRow.append(mkEl('span', '', 'Quality'));
@@ -135,50 +178,88 @@ export function buildHUD(cfg, palettes, prefs) {
      }
      qualRow.append(qualSeg);
 
+     const presetRow = mkEl('div', 'setting-row');
+     presetRow.append(mkEl('span', '', 'Atmosphere'));
+     const presetSeg = mkEl('div', 'seg-group');
+     const presetBtns = {};
+     for (const pKey of Object.keys(ATMOS_PRESETS)) {
+          const b = mkEl('button', 'seg-btn', ATMOS_PRESETS[pKey].label);
+          b.type = 'button';
+          b.dataset.preset = pKey;
+          presetBtns[pKey] = b;
+          presetSeg.appendChild(b);
+     }
+     presetRow.append(presetSeg);
+
      const perfRow = mkEl('div', 'setting-row');
-     perfRow.append(mkEl('span', '', 'Performance HUD (P)'));
+     perfRow.append(mkEl('span', '', 'Perf HUD (P)'));
      const perfToggleBtn = makeBtn('perfToggleBtn', prefs.perfOpen ? 'On' : 'Off', 'Toggle FPS & GPU overlay', 'seg-btn' + (prefs.perfOpen ? ' active' : ''));
      perfRow.append(perfToggleBtn);
 
-     const ambRow = mkEl('div', 'setting-row');
-     const ambLbl = mkEl('label', '', 'Wind Vol');
-     ambLbl.setAttribute('for', 'ambVolRange');
-     const ambVolRange = mkEl('input');
-     ambVolRange.id = 'ambVolRange';
-     ambVolRange.type = 'range';
-     ambVolRange.min = '0';
-     ambVolRange.max = '100';
-     ambVolRange.value = String(Math.round(prefs.ambientVol * 100));
-     ambRow.append(ambLbl, ambVolRange);
-
-     const chmRow = mkEl('div', 'setting-row');
-     const chmLbl = mkEl('label', '', 'Chime Vol');
-     chmLbl.setAttribute('for', 'chmVolRange');
-     const chmVolRange = mkEl('input');
-     chmVolRange.id = 'chmVolRange';
-     chmVolRange.type = 'range';
-     chmVolRange.min = '0';
-     chmVolRange.max = '100';
-     chmVolRange.value = String(Math.round(prefs.chimeVol * 100));
-     chmRow.append(chmLbl, chmVolRange);
+     const windCtrl = makeRangeRow('windRange', 'Wind Flow', 0, 200, Math.round((prefs.windStrength ?? 1.0) * 100));
+     const atmoCtrl = makeRangeRow('atmoRange', 'Atmo Density', 20, 100, Math.round((prefs.atmoDensity ?? 1.0) * 100));
+     const glowCtrl = makeRangeRow('glowRange', 'Petal Glow', 50, 180, Math.round((prefs.glowIntensity ?? 1.0) * 100));
+     const spdCtrl = makeRangeRow('speedRange', 'Bloom Speed', 50, 200, Math.round((prefs.bloomSpeed ?? 1.0) * 100));
+     const ambCtrl = makeRangeRow('ambVolRange', 'Wind Vol', 0, 100, Math.round(prefs.ambientVol * 100));
+     const chmCtrl = makeRangeRow('chmVolRange', 'Chime Vol', 0, 100, Math.round(prefs.chimeVol * 100));
 
      const motionRow = mkEl('div', 'setting-row');
      motionRow.append(mkEl('span', '', 'Reduced Motion'));
      const motionBadge = mkEl('span', 'sub', 'System');
      motionRow.append(motionBadge);
 
-     settingsPanel.append(sHead, qualRow, perfRow, ambRow, chmRow, motionRow);
+     settingsPanel.append(
+          sHead, qualRow, presetRow, perfRow,
+          windCtrl.row, atmoCtrl.row, glowCtrl.row, spdCtrl.row,
+          ambCtrl.row, chmCtrl.row, motionRow
+     );
+
+     // Botanical & Mathematical Info Drawer
+     const infoPanel = mkEl('div', 'info-panel');
+     infoPanel.setAttribute('role', 'dialog');
+     infoPanel.setAttribute('aria-label', 'Botanical specimen details and procedural math');
+
+     const iHead = mkEl('div', 'settings-head');
+     iHead.append(mkEl('span', '', 'Botanical Field Notes'));
+     const closeInfoBtn = makeBtn('closeInfoBtn', '✕', 'Close botanical info', 'seg-btn');
+     iHead.append(closeInfoBtn);
+
+     const iTitle = mkEl('h2', 'info-title', speciesMeta ? speciesMeta.name : cfg.title);
+     const iLatin = mkEl('div', 'info-latin', speciesMeta ? speciesMeta.latin : (cfg.latin || ''));
+     const iBody = mkEl('div', 'info-body');
+
+     const addKV = (term, val) => {
+          if (!val) return;
+          const row = mkEl('div', 'info-kv');
+          row.append(mkEl('div', 'info-term', term), mkEl('div', 'info-val', val));
+          iBody.appendChild(row);
+     };
+
+     if (speciesMeta && speciesMeta.botany) {
+          addKV('Native Origin', speciesMeta.botany.origin);
+          addKV('Symbolism', speciesMeta.botany.symbolism);
+          addKV('Botany & Bloom', speciesMeta.botany.flowering);
+          addKV('Procedural Math', speciesMeta.botany.math);
+          addKV('Artistic Study', speciesMeta.desc);
+     } else if (cfg.info) {
+          addKV('Composition', cfg.info.composition);
+          addKV('Botanical Variety', cfg.info.variety);
+          addKV('Procedural Math', cfg.info.math);
+     }
+     infoPanel.append(iHead, iTitle, iLatin, iBody);
 
      const perfOverlay = mkEl('div', 'perf-overlay' + (prefs.perfOpen ? ' open' : ''));
      perfOverlay.setAttribute('aria-hidden', 'true');
 
-     hud.append(announcer, toast, topLeft, hint, settingsPanel, perfOverlay, dock);
+     hud.append(announcer, toast, topLeft, hint, settingsPanel, infoPanel, perfOverlay, dock);
      document.body.appendChild(hud);
 
      return {
-          hud, announcer, toast, dock, bloomRange, stageLabel, statusText,
+          hud, announcer, toast, dock, bloomRange, stageLabel, statusText, speciesMeta,
           pauseBtn, speedBtn, rebloomBtn, actionBtn, atmoBtn, themeBtn, soundBtn,
-          settingsBtn, closeSetBtn, settingsPanel, qualBtns, perfToggleBtn,
-          ambVolRange, chmVolRange, motionBadge, perfOverlay, snapBtn
+          favBtn, infoBtn, closeInfoBtn, infoPanel, iBody,
+          settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, presetBtns, perfToggleBtn,
+          windRange: windCtrl.input, atmoRange: atmoCtrl.input, glowRange: glowCtrl.input, speedRange: spdCtrl.input,
+          ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, snapBtn
      };
 }
