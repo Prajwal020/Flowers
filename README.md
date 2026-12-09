@@ -1,6 +1,6 @@
-# Nocturne Herbarium — Living Point-Line Botanical Gallery
+# Nocturne Herbarium — Living Point-Line Botanical Gallery (v3.0)
 
-An interactive procedural WebGL botanical museum, digital art gallery, and personalized bouquet gifting studio where **17 mathematical flower species** bloom automatically from closed buds on opening or refresh.
+An interactive procedural WebGL botanical museum, digital art gallery, offline card studio, and personalized bouquet gifting experience where **17 mathematical flower species** bloom automatically from closed buds on load.
 
 **Live Website:** [prajwal020.github.io/Flowers](https://prajwal020.github.io/Flowers/)
 
@@ -71,83 +71,103 @@ An interactive procedural WebGL botanical museum, digital art gallery, and perso
   - `F` — Toggle fullscreen mode
   - `S` — Export PNG snapshot
   - `H` — Hide / show HUD
-- **Accessibility Features:** `:focus-visible` outlines, semantic ARIA buttons/dialogs/live status announcements, `prefers-reduced-motion` immediate bloom & damped particle drift, `DynamicsCompressorNode` audio limiting, and explicit graceful fallback when WebGL is unavailable.
+  - `1` / `2` / `3` — Optional Front, Side, and Detail camera framing presets (`0` resets; disabled under reduced motion)
+- **Accessibility & Security (WCAG 2.2 AA Audited via Chromium `axe-core`):** Strict static `Content-Security-Policy` headers across all 23 HTML pages, zero `innerHTML` usage (`textContent`-only DOM builders), modal `Tab`/`Shift+Tab` focus trapping and `Escape` focus restoration, `>= 24px` mobile hit targets, `>= 4.5:1` UI text contrast, semantic ARIA dialogs/announcements, `prefers-reduced-motion` immediate bloom, `DynamicsCompressorNode` audio limiting, non-destructive corrupted-storage raw JSON recovery, and WebGL-unavailable fallback UI.
 
 ---
 
 ## Architecture & Performance Engineering
 
-Nocturne Herbarium uses native browser **ES Modules** under [`src/`](src/) with zero production runtime dependencies (see [architecture diagram & buffer specification](docs/ARCHITECTURE.md)):
+Nocturne Herbarium v3.0 uses native browser **ES Modules** under [`src/`](src/) with zero production runtime dependencies (see [architecture diagram & buffer specification](docs/ARCHITECTURE.md) and [v3.0 Engineering Report](docs/V3_REPORT.md)):
 
 ```text
 .
 ├── index.html, Garden.html, Designer.html
 ├── Bouquet.html, Tour.html, Ambient.html
-├── LilyBloom.html ... Fern.html          # 17 procedural botanical pages
-├── flower.css                            # Shared glass HUD, responsive & reduced-motion styles
+├── LilyBloom.html ... Fern.html          # 17 procedural botanical pages (strict CSP + SEO)
+├── flower.css                            # Shared glass HUD, responsive safe-areas & reduced-motion styles
 ├── src/
-│   ├── math/prng.js                      # Deterministic PRNG, vectors & stride-22 Float32 buffer builder
-│   ├── geometry/primitives.js            # Orthonormal frames, petalSurface integration, stem Bezier curves
-│   ├── particles/atmosphere.js           # Gossamer thread spatial binner, fireflies & rain geometry
-│   ├── webgl/shaders.js                  # Shared Bezier morph GLSL shaders & program linker
+│   ├── math/prng.js                      # FNV-1a seeds, isolated PRNG, stride-22 Float32 buffer builder
+│   ├── geometry/
+│   │   ├── primitives.js                 # Zero-alloc frames, petalSurface & Bezier stem curves
+│   │   └── lod.js                        # In-place 64-bucket American Flag LOD sorter & prefix slicer
+│   ├── particles/atmosphere.js           # 3D multi-angle gossamer web threads, fireflies & rain geometry
+│   ├── webgl/
+│   │   ├── shaders.js                    # Pinned-attrib GLSL Bezier morph shaders & depth cueing
+│   │   └── resources.js                  # Unified GL/timer/URL disposal registry & 2-entry bounded LRU cache
 │   ├── engine/
-│   │   ├── bloomController.js            # Frame-rate-independent bloom state & loop machine
-│   │   └── flowerEngine.js               # Lifecycle orchestrator (context loss, visibility, export, disposal)
+│   │   ├── bloomController.js            # Decoupled bloom stage machine & ambient time tracker
+│   │   ├── scheduler.js                  # Demand-driven rAF (tab/IntersectionObserver/static 0-FPS idle)
+│   │   └── flowerEngine.js               # Lifecycle orchestrator (context loss recovery, sync capture, export)
 │   ├── designer/generator.js             # Parametric custom flower engine, bounds validator & math readout
 │   ├── garden/composer.js                # Multi-plant 3D garden generator, 7 themes & hash serializer
-│   ├── export/mediaExporter.js           # Safe 4K/Wallpaper PNG, transparent alpha PNG, cards & WebM recorder
-│   ├── camera/controller.js              # Orbit, pinch zoom & keyboard camera controls
-│   ├── performance/manager.js            # Adaptive presets (Low/Med/Ultra/Auto) with hysteresis
+│   ├── export/
+│   │   ├── mediaExporter.js              # Safe 4K/Wallpaper PNG, transparent alpha PNG, cards & WebM recorder
+│   │   ├── plyExporter.js                # Binary little-endian .ply 3D vertex/RGB point-cloud exporter
+│   │   └── htmlGiftExporter.js           # Self-contained offline interactive 3D .html gift card exporter
+│   ├── camera/controller.js              # Orbit, pinch zoom, keyboard controls & 1/2/3 camera presets
+│   ├── performance/manager.js            # Adaptive Low/Med/Ultra/Auto, FPS caps (30/60/Native) & Battery Saver
 │   ├── audio/engine.js                   # Opt-in Web Audio chime, wind & rain synthesizer
-│   ├── storage/
-│   │   ├── prefs.js                      # Validated visual/audio preferences & favorites storage
-│   │   ├── share.js                      # Fragment-based URL serialization & input sanitization
-│   │   └── collections.js                # Saved gardens, custom flowers & unified JSON backup/restore
+│   ├── species/registry.js               # Canonical 17-species catalog, LOD minimums, verified botany & math lore
 │   ├── bouquet/                          # Multi-stem 3D composer & 9 occasion presets
-│   │   ├── composer.js                   # 8-layout multi-stem bouquet 3D generator
+│   │   ├── composer.js                   # 8-layout multi-stem bouquet generator with woven garlands
 │   │   └── presets.js                    # 9 occasion suggestions & local saved bouquets
-│   ├── species/registry.js               # Canonical 17-species catalog with botany & math lore
-│   ├── storage/prefs.js                  # Versioned nh_prefs_v1 preferences & favorites
-│   ├── storage/share.js                  # Validated #v=2 gift/bouquet serialization & legacy ?picks support
-│   └── ui/hud.js                         # XSS-safe HUD, Field Notes, Atmosphere & WebGL fallback
+│   ├── storage/
+│   │   ├── prefs.js                      # Versioned nh_prefs_v1 preferences, FPS cap & favorites
+│   │   ├── collections.js                # Saved gardens, custom flowers & unified JSON backup/restore
+│   │   ├── recovery.js                   # Non-destructive storage corruption detector & Raw Recovery JSON export
+│   │   ├── share.js                      # Fragment-based #v=2 gift serialization & legacy ?picks support
+│   │   └── pwa.js                        # Service worker registration & safe update lifecycle
+│   └── ui/
+│       ├── hud.js                        # XSS-safe HUD, Field Notes, Export Studio & WebGL fallback
+│       ├── focusTrap.js                  # Accessible modal focus trapping & trigger restoration
+│       └── settingsWiring.js             # Settings popovers, diagnostics CSV/JSON & export handlers
 ├── assets/
 │   ├── og-preview.png, icon-192.png, icon-512.png
 │   └── screenshots/                      # Automated Chromium WebGL captures
+├── docs/                                 # Baseline audit, benchmarks, species review, backlog & v3.0 report
 ├── manifest.webmanifest, sw.js           # Optional offline PWA shell & cache worker
 ├── robots.txt, sitemap.xml               # Search engine & static deployment metadata
 ├── scripts/
 │   ├── dev-server.mjs                    # Local static ES module HTTP server
-│   ├── check-integrity.mjs               # Syntax, link integrity, JSON-LD & zero-innerHTML scanner
+│   ├── check-integrity.mjs               # Syntax, link resolution, JSON-LD & zero-innerHTML scanner
+│   ├── benchmark.mjs                     # Automated 17-species / 12-scenario WebGL & memory benchmark harness
 │   ├── capture-assets.mjs                # Automated screenshot, OG image & icon renderer
-│   ├── apply-seo-pwa.mjs                 # Consistent SEO & manifest meta injector
+│   ├── apply-seo-pwa.mjs                 # Consistent SEO, CSP & manifest meta injector
 │   └── run-e2e.mjs                       # Ephemeral server test harness for Playwright
 └── tests/
-    ├── unit/*.test.js                    # Node.js built-in ES module unit tests
-    └── e2e/herbarium.spec.js             # Playwright Chromium WebGL, PWA, a11y & responsive tests
+    ├── unit/*.test.js                    # Node.js built-in ES module unit tests (41 tests)
+    ├── e2e/herbarium.spec.js             # Playwright Chromium WebGL, gifting, exporters & viewport sweep
+    └── e2e/axe-a11y.spec.js              # Playwright @axe-core/playwright WCAG 2.2 AA & recovery tests
 ```
 
 ```mermaid
 flowchart LR
-    Gallery["Gallery / Studios (23 HTML Pages)"] --> Engine["flowerEngine.js (WebGL Lifecycle)"]
-    Engine --> Geometry["primitives.js & composer.js"]
-    Engine --> Shaders["shaders.js (3-Stage Bezier Morph)"]
-    Engine --> Perf["performance/manager.js (Low/Med/Ultra/Auto)"]
-    Engine --> Exporter["export/mediaExporter.js (4K PNG / Alpha / WebM)"]
-    Engine --> Storage["storage/ (Prefs, Backup JSON, URL #v=2, PWA)"]
+    Gallery["23 HTML Pages (Gallery & Studios)"] --> Engine["flowerEngine.js + scheduler.js"]
+    Engine --> Geometry["primitives.js + lod.js (American Flag Sort)"]
+    Engine --> Shaders["shaders.js + resources.js (Pinned Attribs / LRU Cache)"]
+    Engine --> Perf["performance/manager.js (Low/Med/Ultra/Auto + Battery Saver)"]
+    Engine --> Exporters["export/ (4K PNG, WebM, Binary .ply, Offline .html Card)"]
+    Engine --> Storage["storage/ (Prefs, Backup, Raw Recovery, URL #v=2, PWA)"]
 ```
 
-### Adaptive Quality Scaling
+### Adaptive Quality, Prefix LOD & Measured Benchmark Deltas
 
-Instead of truncating vertex draw counts sequentially (which would drop whole petals), vertices carry a uniform per-primitive seed (`aSF.x`) filtered on the GPU via `uPtsKeep` and `uLineKeep` uniforms:
+Vertices are sorted in-place on load using a 64-bucket **American Flag Sort** (`src/geometry/lod.js`, `< 1 KB` temporary scratch) keeping stems prioritized inside low buckets and cutting submitted `gl.drawArrays()` vertices directly without losing petals or triggering runtime buffer rebuild stalls:
 
-| Quality Tier | Target FPS | Point Density | Thread Density | Atmosphere | Max DPR |
+| Quality Tier | Target FPS | Point Prefix Ratio | Thread Ratio | Atmosphere | Max DPR |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Low** | 30 | 40% | 30% | 35% | 1.0× |
-| **Medium** | 60 | 70% | 60% | 65% | 1.5× |
-| **Ultra** | 60 | 100% | 100% | 100% | 2.0× |
-| **Auto** | Adaptive | Steps down after 3 × 1.2s `<40 FPS` | Steps up after 5 × 1.2s `>=56 FPS` (+4.5s cooldown) | Adaptive | Adaptive |
+| **Low** | 30 | `34%` (with per-species floor) | `28%` | `35%` | `1.0×` (or `Battery Saver`) |
+| **Medium** | 60 | `68%` | `58%` | `65%` | `1.5×` |
+| **Ultra** | 60 | `100%` | `100%` | `100%` | `2.0×` |
+| **Auto** | Adaptive | Steps down on slow 60-frame p95 / med windows | Steps up cautiously after sustained headroom | Adaptive | Adaptive |
 
-Across the 17 specimens, scene geometry scales cleanly from `133,845` vertices (*Bleeding Heart*) to `418,890` vertices (*Stargazer Lily*).
+Across all 17 species, Ultra scene density spans `133,845` vertices (*Bleeding Heart*) to `418,090` vertices (*Stargazer Lily*). Key **v2.0 baseline (`896132a`) vs. v3.0** measurements captured on **Windows Chromium `158` headless (`1280×800`, SwiftShader CPU software rasterizer — comparative diagnostics only, not hardware GPU timings)**:
+
+- **Low LOD Vertex Reduction:** `LilyBloom.html` submitted vertices drop `-66.7%` (`418,890 -> 139,533`); `Bouquet.html` drops `-66.7%` (`123,164 -> 41,043`); `Garden.html` drops `-66.2%` (`89,737 -> 30,321`).
+- **Idle Draw Suspension:** Paused static scenes with `wind = 0` drop from `28` unnecessary draws (`1200ms`) to **`0` draws**.
+- **`1920×1080` PNG Capture (`preserveDrawingBuffer: false`):** Synchronous capture + `gl.finish()` reduced export time from `3,330.8 ms` to **`1,122.9 ms` (`2.97×` faster)** while restoring canvas viewport cleanly.
+- **Full Verified Results & Raw JSON:** See [`docs/V3_REPORT.md`](docs/V3_REPORT.md), [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md), and [`docs/v3-final-benchmark.json`](docs/v3-final-benchmark.json).
 
 ---
 
@@ -162,13 +182,14 @@ npm run dev
 # Visit http://127.0.0.1:4173/
 ```
 
-To run the full verification suite (`devDependencies` include only `@playwright/test`):
+To run the full verification suite (`devDependencies` include `@playwright/test` and `@axe-core/playwright`):
 
 ```bash
 npm install
-npm run check       # Syntax, link resolution, JSON-LD, and zero-innerHTML enforcement
-npm run test:unit   # Node.js unit tests across math, geometry, bloom, perf, storage, garden & designer
-npm run test:e2e    # Playwright Chromium WebGL, gifting, a11y, SEO/PWA & 320px-1920px viewport suite
+npm run check       # Syntax, link resolution, JSON-LD, and zero-innerHTML enforcement (198 checks)
+npm run test:unit   # Node.js ES module unit tests (41 tests)
+npm run test:e2e    # Playwright Chromium WebGL, axe WCAG 2.2 AA, exporters & 320px-1920px sweep (54 tests)
+node scripts/benchmark.mjs --out docs/v3-final-benchmark.json   # Automated 17-species / 12-scenario benchmark
 ```
 
 ### Deployment
@@ -179,18 +200,21 @@ This project is 100% static ES Modules and runs directly on **GitHub Pages** (`S
 
 ## Browser Compatibility, Limitations & Roadmap
 
-- **Supported Browsers:** Modern Chromium (Chrome/Edge), Firefox, and Safari with WebGL1 enabled. If hardware WebGL is disabled or lost cleanly via GPU reset, pages display a clean recovery notice or fallback screen.
-- **PWA & Offline Support:** Installs via [`manifest.webmanifest`](manifest.webmanifest) with [`sw.js`](sw.js) using network-first caching for HTML/JS/CSS (preventing stale ES modules online while caching visited scenes for offline viewing).
-- **WebM Video Export:** Uses browser-native `MediaRecorder` + `canvas.captureStream` where supported, automatically clamping capture bounds and restoring full viewport state on finish or abort; browsers lacking native `captureStream` gracefully disable WebM recording while retaining high-resolution and transparent PNG exports.
-- **Static Hosting & Ambient Scope:** Personalized gift and garden URL fragments (`#v=2&...`) remain client-side and unencrypted; static hosting cannot synthesize server-rendered per-gift Open Graph previews, and Ambient Mode renders inside an open browser tab/fullscreen window (it does not replace operating-system desktop wallpapers).
+- **Browser Support & Testing Scope:** Automated E2E verification (`54/54` passing) and `@axe-core/playwright` audits ran on **Windows Chrome/Chromium `158`** (`SwiftShader` software rasterizer). Microsoft Edge failed headless launch in this Windows sandbox (`Crashpad TransactNamedPipe`), while `Firefox`, `macOS/iOS Safari`, and physical smartphones were not run locally — see the [Mobile & Cross-Browser Matrix](docs/MOBILE_CHECKLIST.md).
+- **PWA & Offline Support:** Installs via [`manifest.webmanifest`](manifest.webmanifest) with [`sw.js`](sw.js) using network-first caching for HTML/JS/CSS (preventing stale ES modules online while caching visited scenes offline). You can also download a zero-network interactive single-file `.html` gift card directly from [`Bouquet.html`](Bouquet.html).
+- **Export Capabilities & Limitations:** High-resolution / transparent PNG and WebM loop exports enforce GPU renderbuffer caps (`MAX_RENDERBUFFER_SIZE` / `MAX_VIEWPORT_DIMS`) and restore scene state on completion or error. Binary `.ply` exports contain unmeshed 3D vertex/RGB point clouds requiring surface reconstruction (e.g. Screened Poisson in MeshLab/Blender) before watertight mesh printing.
+- **Static Hosting, Privacy & Ambient Scope:** Strict `Content-Security-Policy` headers harden all 23 HTML pages against script injection. Personalized gift/garden URL fragments (`#v=2&...`) and offline `.html` cards are **not encrypted** — anyone possessing the link or file can read its dedication. Static hosting cannot render custom Open Graph metadata per shared fragment URL, and Ambient Mode runs in an open browser window rather than replacing OS desktop wallpapers.
 - **Suggested GitHub Topics:** `webgl`, `glsl`, `generative-art`, `procedural-generation`, `creative-coding`, `computational-art`, `computer-graphics`, `botanical-art`, `digital-gifting`, `javascript`, `interactive-art`.
-- **Future Roadmap:** Interactive WebAudio Spatial Mixer per Garden Zone, GLTF point-cloud mesh exporter, and downloadable standalone single-file gift cards.
+- **Deferred Roadmap:** Recorded in [`docs/BACKLOG.md`](docs/BACKLOG.md) (SVG spline plate contours, offline PCM WAV audio synthesis bounce, WebCodecs batch rendering, single-context split comparison).
 
 ---
 
 ## Documentation & Governance
 
+- [v3.0 Final Engineering Report](docs/V3_REPORT.md)
 - [Architecture Overview](docs/ARCHITECTURE.md)
+- [Phase 2 Benchmark Report](docs/BENCHMARKS.md) & [Mobile/Cross-Browser Checklist](docs/MOBILE_CHECKLIST.md)
+- [Species Visual Review](docs/SPECIES_REVIEW.md) & [Optional Feature Backlog](docs/BACKLOG.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [Security Policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)

@@ -87,3 +87,10 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
 - **Selected Feature A (`src/export/htmlGiftExporter.js`, `Bouquet.html`):** Added self-contained single-file interactive 3D `.html` gift card download (`17 bytes/vertex` Base64 quantized bloom geometry + interactive WebGL/2D fallback renderer, envelope unlock, orbit/pinch camera, strict `default-src 'none'` CSP, and DOM `textContent`-only rendering neutralizing `</script>` injection).
 - **Deferred Options Logged:** Recorded `B, C, D, F, G` rationale cleanly in [`docs/BACKLOG.md`](BACKLOG.md).
 - **Verification:** Verified via [`tests/unit/optional-exporters.test.js`](../tests/unit/optional-exporters.test.js) and Phase 5 Playwright download & offline-card tests in [`tests/e2e/herbarium.spec.js`](../tests/e2e/herbarium.spec.js).
+
+---
+
+## Phase 6 — Final Gate, Final Benchmark & Release Documentation (Completed)
+
+- **Full Verification Gate:** Executed `npm run check` (`198 passed, 0 failed`), `npm run test:unit` (`41 passed, 0 failed`), full `npm run test:e2e` (`54 passed, 0 failed` across `axe-a11y.spec.js` and `herbarium.spec.js` on Chrome 158 SwiftShader), and [`scripts/benchmark.mjs`](../scripts/benchmark.mjs) outputting [`docs/v3-final-benchmark.json`](v3-final-benchmark.json).
+- **Release Docs:** Published final before/after report in [`docs/V3_REPORT.md`](V3_REPORT.md), updated [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), repaired duplicate `storage/` entries in [`README.md`](../README.md), and published `3.0.0` release notes in [`CHANGELOG.md`](../CHANGELOG.md).

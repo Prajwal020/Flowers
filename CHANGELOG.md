@@ -2,6 +2,16 @@
 
 All notable engineering and experience changes to **Nocturne Herbarium** are documented in this file.
 
+## [3.0.0] — True Prefix LOD, Demand Scheduling, Botanical Refinements, WCAG 2.2 AA & Offline Exporters
+
+### Added & Optimized
+- **Deterministic Seeds & True Prefix LOD (`src/math/prng.js`, `src/geometry/lod.js`, `src/geometry/primitives.js`):** Added FNV-1a `hashSeed()`, isolated `createRng()`, zero-alloc scalar `petalSurface` / `addStemCurve` builders, and an in-place 64-bucket **American Flag Sort** (`< 1 KB` temporary scratch) slicing `gl.drawArrays()` directly (`-66.2%` to `-66.7%` vertices on Low vs Ultra with `0 ms` tier-switch stalls and stems prioritized in `[0, 0.22)`).
+- **Demand-Driven Render Scheduler & WebGL Lifecycle (`src/engine/scheduler.js`, `src/webgl/resources.js`, `src/webgl/shaders.js`, `src/ui/settingsWiring.js`):** Suspends rendering at `0 FPS` (`0` draws over `1,200 ms`) when hidden, off-screen via `IntersectionObserver`, or stationary with `wind = 0`; pins attributes `0..6`, caches VBOs & per-frame uniforms, bounds CPU scene caching (`<= 12 MB`, `<= 2` LRU slots), extracts HUD settings/export listeners cleanly from `flowerEngine.js`, and switches to `preserveDrawingBuffer: false` with synchronous `gl.finish()` capture (`2.97×` faster `1920×1080` PNG export).
+- **FPS Caps, Battery Saver & Diagnostics HUD (`src/performance/manager.js`, `src/storage/prefs.js`):** Added configurable `30 FPS` / `60 FPS` / Native caps, `Battery Saver` mode, 60-frame rolling `medianMs`/`p95Ms` telemetry, and JSON/CSV diagnostics export separating measured, estimated, and unavailable fields cleanly.
+- **Botanical & Visual Refinements (`src/particles/atmosphere.js`, `src/bouquet/composer.js`, `LilyBloom.html`, `MorningGlory.html`, `Lotus.html`, `BirdOfParadise.html`, `QueenOfTheNight.html`):** Replaced horizontal scanlines with multi-angle 3D silk threads, added subtle `q.z` depth shading, woven heart/wreath bouquet garland stems with framed outer leaves, and optional `Front (1)` / `Side (2)` / `Detail (3)` camera presets (`disabled` under reduced motion).
+- **Accessibility, Security & Storage Recovery (`src/ui/focusTrap.js`, `src/storage/recovery.js`, `flower.css`, all 23 `.html` files):** Added modal `Tab`/`Shift+Tab` focus traps and `Escape` restore, non-destructive `Raw Recovery` JSON export, strict static `<meta http-equiv="Content-Security-Policy">` across all 23 HTML pages, `>= 24px` interactive controls, and `>= 4.5:1` UI text contrast validated via `@axe-core/playwright` (`10/10` passing).
+- **Optional Phase 5 Exporters (`src/export/plyExporter.js`, `src/export/htmlGiftExporter.js`, `Bouquet.html`, `src/ui/hud.js`):** Added binary little-endian `.ply` 3D vertex/RGB point-cloud downloads (with explicit surface meshing caveat) and self-contained offline interactive `.html` gift cards (`default-src 'none'` CSP, WebGL + 2D fallback canvas).
+
 ## [2.0.0] — Phase 5: Production Polish, SEO, PWA, Visual Regression & Release
 
 ### Added
