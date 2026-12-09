@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-     QUALITY_PRESETS, recommendQuality, createPerformanceManager, generateBenchmarkReport
+     QUALITY_PRESETS, recommendQuality, createPerformanceManager, generateBenchmarkReport, computeLinearRegression
 } from '../../src/performance/manager.js';
 
 test('recommendQuality selects tier accurately across hardware profiles', () => {
@@ -100,4 +100,16 @@ test('formatHUD and generateBenchmarkReport preserve measured vs estimated vs un
      assert.equal(parsed.measured.drawCalls, 5);
      assert.equal(parsed.unavailable.gpuTimerMs, null);
      assert.match(rep.csv, /^capturedAt,species,renderer,/);
+});
+
+test('computeLinearRegression computes exact slope and R2 for trend detection', () => {
+     const flat = computeLinearRegression([
+          { x: 10, y: 100 }, { x: 20, y: 102 }, { x: 30, y: 101 }, { x: 40, y: 100 }, { x: 50, y: 101 }
+     ]);
+     assert.ok(Math.abs(flat.slope) <= 0.1, `expected near-zero flat slope, got ${flat.slope}`);
+     const rising = computeLinearRegression([
+          { x: 10, y: 1000 }, { x: 20, y: 2000 }, { x: 30, y: 3000 }, { x: 40, y: 4000 }, { x: 50, y: 5000 }
+     ]);
+     assert.equal(rising.slope, 100);
+     assert.equal(rising.r2, 1);
 });

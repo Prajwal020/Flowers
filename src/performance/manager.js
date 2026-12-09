@@ -188,6 +188,38 @@ export function createPerformanceManager(prefs, {
 }
 
 /**
+ * Computes ordinary least squares linear regression slope, intercept, and R^2 for { x, y } points.
+ */
+export function computeLinearRegression(points) {
+     if (!Array.isArray(points) || points.length < 2) {
+          return { slope: 0, intercept: points[0]?.y || 0, r2: 0 };
+     }
+     let sumX = 0, sumY = 0, sumXX = 0, sumXY = 0, sumYY = 0;
+     const n = points.length;
+     for (const p of points) {
+          sumX += p.x;
+          sumY += p.y;
+          sumXX += p.x * p.x;
+          sumXY += p.x * p.y;
+          sumYY += p.y * p.y;
+     }
+     const denom = n * sumXX - sumX * sumX;
+     if (Math.abs(denom) < 1e-12) {
+          return { slope: 0, intercept: Number((sumY / n).toFixed(2)), r2: 0 };
+     }
+     const slope = (n * sumXY - sumX * sumY) / denom;
+     const intercept = (sumY - slope * sumX) / n;
+     const ssTot = sumYY - (sumY * sumY) / n;
+     const sxy = sumXY - (sumX * sumY) / n;
+     const r2 = ssTot > 1e-12 ? (slope * sxy) / ssTot : 0;
+     return {
+          slope: Number(slope.toFixed(3)),
+          intercept: Number(intercept.toFixed(2)),
+          r2: Number(r2.toFixed(4))
+     };
+}
+
+/**
  * Formats structured JSON and CSV benchmark telemetry cleanly distinguishing measured vs estimated vs unavailable fields.
  */
 export function generateBenchmarkReport(snapshot) {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { chromium } from '@playwright/test';
 import { createStaticServer } from './dev-server.mjs';
+import { runMemoryLeakHarness } from './memory-leak-check.mjs';
 import { SPECIES_CATALOG } from '../src/species/registry.js';
 
 const args = process.argv.slice(2);
@@ -228,7 +229,7 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch({
      channel: process.env.CI ? undefined : 'chrome',
      headless: true,
-     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-precise-memory-info']
+     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc']
 });
 
 const report = {
@@ -345,29 +346,34 @@ try {
                await ctx.close();
           }
 
-          // Scenario 10: Repeated navigation (50 cycles across core routes)
-          {
+          // Scenario 10: Forced-GC repeated navigation & rebuild leak verification (cycles 0, 10, 20, 30, 40, 50)
+          if (!QUICK_MODE) {
+               const memReport = await runMemoryLeakHarness(baseUrl, browser);
+               fs.mkdirSync('docs', { recursive: true });
+               fs.writeFileSync('docs/memory-leak-evidence.json', JSON.stringify(memReport, null, 2), 'utf8');
+               report.scenarios.repeated_navigation = memReport;
+          } else {
                const ctx = await browser.newContext({ viewport: VIEWPORT });
                await ctx.addInitScript(BENCH_INIT_SCRIPT);
                const page = await ctx.newPage();
-               const routes = ['LilyBloom.html', 'Rose.html', 'Lotus.html', 'Sunflower.html', 'Bouquet.html', 'Garden.html', 'Designer.html'];
-               const snapStats = async () => page.evaluate(() => ({
+               const cdp = await ctx.newCDPSession(page);
+               await cdp.send('HeapProfiler.enable');
+               const routes = ['LilyBloom.html', 'Rose.html', 'Lotus.html', 'Bouquet.html', 'Garden.html'];
+               await page.goto(`${baseUrl}/${routes[0]}`);
+               await cdp.send('HeapProfiler.collectGarbage');
+               const before = await page.evaluate(() => ({
                     activeBuffers: window.__NH_BENCH?.activeBuffers || 0,
                     activePrograms: window.__NH_BENCH?.activePrograms || 0,
                     jsHeapKB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1024) : null
                }));
-               await page.goto(`${baseUrl}/${routes[0]}`);
-               await page.waitForTimeout(150);
-               const before = await snapStats();
-               const navTimes = [];
-               const cycles = QUICK_MODE ? 15 : 50;
-               for (let i = 1; i <= cycles; i++) {
-                    const t0 = performance.now();
-                    await page.goto(`${baseUrl}/${routes[i % routes.length]}`);
-                    navTimes.push(performance.now() - t0);
-               }
-               const after = await snapStats();
-               report.scenarios.repeated_navigation = { cycles, before, after, ...statsFromTimes(navTimes) };
+               for (let i = 1; i <= 10; i++) await page.goto(`${baseUrl}/${routes[i % routes.length]}`);
+               await cdp.send('HeapProfiler.collectGarbage');
+               const after = await page.evaluate(() => ({
+                    activeBuffers: window.__NH_BENCH?.activeBuffers || 0,
+                    activePrograms: window.__NH_BENCH?.activePrograms || 0,
+                    jsHeapKB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1024) : null
+               }));
+               report.scenarios.repeated_navigation = { cycles: 10, before, after };
                await ctx.close();
           }
 

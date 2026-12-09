@@ -1,0 +1,236 @@
+{
+  "generatedAt": "2026-12-09T15:27:35.885Z",
+  "flags": "--js-flags=--expose-gc + CDP HeapProfiler.collectGarbage",
+  "navigation50Cycles": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "samples": [
+      {
+        "cycle": 0,
+        "usedHeapBytes": 1711844,
+        "perfHeapBytes": 2016388,
+        "usedHeapMB": 1.633,
+        "perfHeapMB": 1.923,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 73,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 10,
+        "usedHeapBytes": 1808720,
+        "perfHeapBytes": 2114584,
+        "usedHeapMB": 1.725,
+        "perfHeapMB": 2.017,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 72,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 20,
+        "usedHeapBytes": 1823040,
+        "perfHeapBytes": 2128904,
+        "usedHeapMB": 1.739,
+        "perfHeapMB": 2.03,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 72,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 30,
+        "usedHeapBytes": 1824160,
+        "perfHeapBytes": 2130024,
+        "usedHeapMB": 1.74,
+        "perfHeapMB": 2.031,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 72,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 40,
+        "usedHeapBytes": 1824512,
+        "perfHeapBytes": 2130376,
+        "usedHeapMB": 1.74,
+        "perfHeapMB": 2.032,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 72,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 50,
+        "usedHeapBytes": 1813680,
+        "perfHeapBytes": 2119544,
+        "usedHeapMB": 1.73,
+        "perfHeapMB": 2.021,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 72,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      }
+    ],
+    "regressionCycles10to50": {
+      "heapBytesPerCycle": {
+        "slope": 113.92,
+        "intercept": 1815404.8,
+        "r2": 0.0626
+      },
+      "domNodesPerCycle": {
+        "slope": 0,
+        "intercept": 379,
+        "r2": 0
+      },
+      "listenersPerCycle": {
+        "slope": 0,
+        "intercept": 72,
+        "r2": 0
+      }
+    },
+    "deltaPctCycle50vs10": {
+      "heapPct": 0.27,
+      "domNodesPct": 0,
+      "listenersPct": 0
+    },
+    "activeBuffersStart": 6,
+    "activeBuffersEnd": 6,
+    "activeProgramsStart": 2,
+    "activeProgramsEnd": 2,
+    "passed": true
+  },
+  "inPageRebuild50Cycles": {
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "samples": [
+      {
+        "cycle": 0,
+        "usedHeapBytes": 1717308,
+        "perfHeapBytes": 2021852,
+        "usedHeapMB": 1.638,
+        "perfHeapMB": 1.928,
+        "domNodes": 379,
+        "domNodesQuery": 184,
+        "jsEventListeners": 73,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 10,
+        "usedHeapBytes": 2708896,
+        "perfHeapBytes": 3013678,
+        "usedHeapMB": 2.583,
+        "perfHeapMB": 2.874,
+        "domNodes": 411,
+        "domNodesQuery": 184,
+        "jsEventListeners": 86,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 20,
+        "usedHeapBytes": 2787796,
+        "perfHeapBytes": 3092646,
+        "usedHeapMB": 2.659,
+        "perfHeapMB": 2.949,
+        "domNodes": 409,
+        "domNodesQuery": 184,
+        "jsEventListeners": 86,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 30,
+        "usedHeapBytes": 2813108,
+        "perfHeapBytes": 3118038,
+        "usedHeapMB": 2.683,
+        "perfHeapMB": 2.974,
+        "domNodes": 409,
+        "domNodesQuery": 184,
+        "jsEventListeners": 86,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 40,
+        "usedHeapBytes": 2831968,
+        "perfHeapBytes": 3136858,
+        "usedHeapMB": 2.701,
+        "perfHeapMB": 2.992,
+        "domNodes": 409,
+        "domNodesQuery": 184,
+        "jsEventListeners": 86,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      },
+      {
+        "cycle": 50,
+        "usedHeapBytes": 2839828,
+        "perfHeapBytes": 3144718,
+        "usedHeapMB": 2.708,
+        "perfHeapMB": 2.999,
+        "domNodes": 409,
+        "domNodesQuery": 184,
+        "jsEventListeners": 86,
+        "documents": 1,
+        "activeBuffers": 6,
+        "activePrograms": 2,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+      }
+    ],
+    "regressionCycles10to50": {
+      "heapBytesPerCycle": {
+        "slope": 3060.36,
+        "intercept": 2704508.4,
+        "r2": 0.8391
+      },
+      "domNodesPerCycle": {
+        "slope": -0.04,
+        "intercept": 410.6,
+        "r2": 0.5
+      },
+      "listenersPerCycle": {
+        "slope": 0,
+        "intercept": 86,
+        "r2": 0
+      }
+    },
+    "deltaPctCycle50vs10": {
+      "heapPct": 4.83,
+      "domNodesPct": -0.49,
+      "listenersPct": 0
+    },
+    "activeBuffersStart": 6,
+    "activeBuffersEnd": 6,
+    "activeProgramsStart": 2,
+    "activeProgramsEnd": 2,
+    "passed": true
+  }
+}
