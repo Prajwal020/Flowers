@@ -706,3 +706,73 @@ test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {
           });
      }
 });
+
+test.describe('Phase 5 Optional Exporters (PLY Point Cloud & Offline HTML Card)', () => {
+     test('Export Studio downloads valid binary little-endian PLY point cloud with matching vertex count', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+          await page.locator('#exportBtn').click();
+          await expect(page.locator('#exportPanel')).toHaveClass(/open/);
+
+          const [download] = await Promise.all([
+               page.waitForEvent('download', { timeout: 25_000 }),
+               page.locator('#exportPlyBtn').click()
+          ]);
+          expect(download.suggestedFilename()).toMatch(/^lily-.*\.ply$/);
+          const stream = await download.createReadStream();
+          const chunks = [];
+          for await (const chunk of stream) chunks.push(chunk);
+          const buf = Buffer.concat(chunks);
+
+          const text = buf.subarray(0, 512).toString('utf8');
+          expect(text.startsWith('ply\nformat binary_little_endian 1.0\n')).toBe(true);
+          const match = text.match(/element vertex (\d+)\n/);
+          expect(match).toBeTruthy();
+          const vertexCount = Number(match[1]);
+          expect(vertexCount).toBeGreaterThan(50_000);
+          const endIdx = text.indexOf('end_header\n') + 'end_header\n'.length;
+          expect(buf.byteLength).toBe(endIdx + vertexCount * 15);
+
+          await expect(page.locator('.export-status')).toContainText('mesh reconstruction required', { ignoreCase: true });
+          expect(errors).toEqual([]);
+     });
+
+     test('Bouquet downloads self-contained offline HTML gift card that opens cleanly without network requests', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Bouquet.html');
+          await page.locator('.sp-btn').nth(0).click();
+          await page.locator('.sp-btn').nth(1).click();
+          await page.locator('#toInput').fill('Maya');
+          await page.locator('#noteInput').fill('Warm solstice blooms');
+          await page.locator('#exportGiftHtmlBtn').waitFor({ state: 'visible' });
+
+          const [download] = await Promise.all([
+               page.waitForEvent('download', { timeout: 25_000 }),
+               page.locator('#exportGiftHtmlBtn').click()
+          ]);
+          expect(download.suggestedFilename()).toBe('nocturne-gift-maya.html');
+
+          const stream = await download.createReadStream();
+          const chunks = [];
+          for await (const c of stream) chunks.push(c);
+          const html = Buffer.concat(chunks).toString('utf8');
+          expect(html).toContain('Nocturne Herbarium');
+
+          const offlinePage = await page.context().newPage();
+          const offlineErrors = trackErrors(offlinePage);
+          await offlinePage.route('**/*', route => {
+               const url = route.request().url();
+               if (url.startsWith('data:') || url === 'about:blank') route.continue();
+               else route.abort();
+          });
+          await offlinePage.setContent(html, { waitUntil: 'domcontentloaded' });
+          await expect(offlinePage.locator('#envTo')).toHaveText('For Maya');
+          await offlinePage.locator('#openGiftBtn').click();
+          await expect(offlinePage.locator('#dedNote')).toContainText('Warm solstice blooms');
+          await expect(offlinePage.locator('#envelope')).toHaveClass(/hidden/);
+          await offlinePage.close();
+
+          expect(offlineErrors).toEqual([]);
+          expect(errors).toEqual([]);
+     });
+});

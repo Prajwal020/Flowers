@@ -326,9 +326,10 @@ export function buildHUD(cfg, palettes, prefs) {
      const eActions = mkEl('div', 'export-actions');
      const exportPngBtn = makeBtn('exportPngBtn', 'Download PNG', 'Render and save PNG at chosen resolution', 'btn primary');
      const recordWebmBtn = makeBtn('recordWebmBtn', 'Record WebM (6.5s)', 'Capture blooming loop as WebM video', 'btn');
-     eActions.append(exportPngBtn, recordWebmBtn);
+     const exportPlyBtn = makeBtn('exportPlyBtn', 'Point Cloud (.ply)', 'Export 3D full-bloom vertex point cloud (PLY binary; surface meshing required for printing)', 'btn');
+     eActions.append(exportPngBtn, recordWebmBtn, exportPlyBtn);
 
-     const exportStatus = mkEl('div', 'export-status', 'High-resolution exports clamp automatically to GPU max renderbuffer dimensions and restore viewport state afterwards.');
+     const exportStatus = mkEl('div', 'export-status', 'High-resolution PNG/WebM exports clamp automatically to GPU limits; PLY saves an unmeshed 3D point cloud (surface reconstruction required before mesh printing).');
      exportPanel.append(eHead, eResSelect, eModeRow, eCardInput, eActions, exportStatus);
 
      // Botanical & Mathematical Info Drawer
@@ -392,7 +393,7 @@ export function buildHUD(cfg, palettes, prefs) {
           ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, perfStatsBody,
           perfExportJsonBtn, perfExportCsvBtn, snapBtn,
           exportBtn, exportPanel, closeExportBtn, eResSelect, eModeBtns, eCardInput,
-          exportPngBtn, recordWebmBtn, exportStatus,
+          exportPngBtn, recordWebmBtn, exportPlyBtn, exportStatus,
           backupExportBtn, backupImportBtn, recoverRawBtn, backupFileInput, resetPrefsBtn, clearDataBtn
      };
 }

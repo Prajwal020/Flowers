@@ -9,6 +9,7 @@ import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLo
 import { exportCorruptedRawBundle, hasCorruptStorage } from '../storage/recovery.js';
 import { generateBenchmarkReport } from '../performance/manager.js';
 import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
+import { buildBinaryPlyPointCloud } from '../export/plyExporter.js';
 
 /**
  * Binds HUD controls for quality, FPS caps, battery saver, atmospheric sliders, diagnostics exports,
@@ -296,4 +297,24 @@ export function wireSettingsAndExportControls({
           const sched = getScheduler();
           if (sched) sched.requestDirtyFrame();
      });
+
+     if (ui.exportPlyBtn) {
+          ui.exportPlyBtn.addEventListener('click', () => {
+               ui.exportPlyBtn.disabled = true;
+               ui.exportStatus.textContent = 'Building 3D PLY point cloud...';
+               try {
+                    const built = engineApi.exportGeometryData();
+                    const { blob, vertexCount } = buildBinaryPlyPointCloud(built);
+                    const pal = getCurrentPalette();
+                    triggerTrackedDownload(blob, `${cfg.slug}-${pal ? pal.name : 'bloom'}.ply`);
+                    ui.exportStatus.textContent = `Saved ${vertexCount.toLocaleString()} vertices (.ply unmeshed point cloud; mesh reconstruction required for printing).`;
+                    notify(`Exported ${vertexCount.toLocaleString()} PLY vertices`);
+               } catch (err) {
+                    ui.exportStatus.textContent = (err && err.message) || 'PLY point cloud export failed.';
+                    notify('PLY export failed');
+               } finally {
+                    ui.exportPlyBtn.disabled = false;
+               }
+          });
+     }
 }

@@ -604,6 +604,7 @@
                <div class="comp-subgrid">
                     <button type="button" class="mini-btn" id="saveBouquetBtn" style="display:none;" title="Save bouquet locally">Save Mix</button>
                     <button type="button" class="mini-btn" id="previewGiftBtn" style="display:none;" title="Preview sealed envelope reveal">Preview Gift</button>
+                    <button type="button" class="mini-btn" id="exportGiftHtmlBtn" style="display:none;" title="Download self-contained offline interactive 3D HTML gift card">Save Card (.html)</button>
                     <button type="button" class="mini-btn" id="shareLinkBtn" style="display:none;" title="Share gift link">Share</button>
                     <button type="button" class="mini-btn" id="copyLinkBtn" style="display:none;" title="Copy shareable link">Copy Link</button>
                     <button type="button" class="mini-btn" id="hideComposerBtn" style="display:none;">Hide</button>
@@ -663,6 +664,8 @@
           import { decodeCustomFlowerShare } from './src/designer/generator.js';
           import { createFocusTrap } from './src/ui/focusTrap.js';
           import { sanitizeNote, sanitizeText, MAX_NAME_LENGTH, encodeBouquetShare, decodeBouquetShare } from './src/storage/share.js';
+          import { buildStandaloneGiftHtml } from './src/export/htmlGiftExporter.js';
+          import { resetSeed } from './src/math/prng.js';
 
           let stems = [];
           let arrangement = 'vase';
@@ -706,6 +709,7 @@
           const redoBtn = document.getElementById('redoBtn');
           const saveBouquetBtn = document.getElementById('saveBouquetBtn');
           const previewGiftBtn = document.getElementById('previewGiftBtn');
+          const exportGiftHtmlBtn = document.getElementById('exportGiftHtmlBtn');
           const shareLinkBtn = document.getElementById('shareLinkBtn');
           const copyLinkBtn = document.getElementById('copyLinkBtn');
           const hideComposerBtn = document.getElementById('hideComposerBtn');
@@ -814,6 +818,7 @@
                composeBtn.disabled = n === 0;
                saveBouquetBtn.style.display = n > 0 ? 'inline-flex' : 'none';
                previewGiftBtn.style.display = n > 0 ? 'inline-flex' : 'none';
+               exportGiftHtmlBtn.style.display = n > 0 ? 'inline-flex' : 'none';
 
                if (n === 0) {
                     composeBtn.textContent = 'Pick 1–5 stems to Create';
@@ -1403,6 +1408,67 @@
                     }).catch(() => {});
                });
           }
+
+          exportGiftHtmlBtn.addEventListener('click', () => {
+               if (!stems.length) return;
+               exportGiftHtmlBtn.disabled = true;
+               try {
+                    updateDedicationAndUrl();
+                    const activeSw = document.querySelector('.swatch.active');
+                    const moodKey = (activeSw && activeSw.dataset.pal) || initialMoodKey || 'natural';
+                    const moodObj = PALETTES[moodKey] || PALETTES.natural;
+                    const occObj = occasion ? OCCASION_PRESETS[occasion] : null;
+                    const speciesNames = stems.map(s => {
+                         if (s.customData && s.customData.name) return s.customData.name;
+                         const sp = SPECIES.find(item => item.id === s.id);
+                         return sp ? sp.name : s.id;
+                    }).filter(Boolean);
+
+                    resetSeed(20261110);
+                    const built = composeBouquetScene({
+                         stems,
+                         arrangement,
+                         hasCreated: true,
+                         mood: moodObj,
+                         qualityDensity: 1.0
+                    });
+                    const arrObj = ARRANGEMENT_OPTIONS.find(a => a.id === arrangement);
+                    const { blob, pointCount } = buildStandaloneGiftHtml({
+                         built,
+                         title: toName ? `Bouquet for ${toName}` : 'Nocturne Herbarium Bouquet',
+                         occasionLabel: occObj ? occObj.label : 'Botanical Gift',
+                         toName,
+                         fromName,
+                         note: noteText,
+                         arrangement: arrObj ? arrObj.label : arrangement,
+                         moodName: moodObj.name,
+                         speciesNames,
+                         giftWrap: true
+                    });
+
+                    const safeRecipient = (toName || 'bouquet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bouquet';
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `nocturne-gift-${safeRecipient}.html`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+                    if (privacyHint) {
+                         privacyHint.classList.remove('warn');
+                         privacyHint.textContent = `Downloaded self-contained offline card (${pointCount.toLocaleString()} points). Works with zero internet.`;
+                    }
+               } catch (err) {
+                    if (privacyHint) {
+                         privacyHint.classList.add('warn');
+                         privacyHint.textContent = (err && err.message) || 'Offline HTML card export failed.';
+                    }
+               } finally {
+                    exportGiftHtmlBtn.disabled = false;
+               }
+          });
      </script>
 </body>
 

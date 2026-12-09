@@ -941,10 +941,18 @@ export function initFlower(cfg) {
           return Math.max(512, Math.min(4096, tx, rb, vd[0], vd[1]));
      }
 
+     function exportGeometryData() {
+          const pal = currentPalette || paletteList[0];
+          const palKey = (pal && (pal.key || pal.name)) || 'default';
+          resetSeed(cfg.seed || hashSeed(`${cfg.slug}:${palKey}`));
+          return cfg.buildScene(pal);
+     }
+
      const engineApi = {
           destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme, setQuality,
           setFpsCap, toggleBatterySaver, buildDiagnosticsSnapshot,
           rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
+          exportGeometryData,
           getResourceStats: () => ({ ...resources.getStats(), cache: sceneCache.stats() }),
           getQualityMode: () => prefs.quality,
           getCanvas: () => cv,
