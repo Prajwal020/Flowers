@@ -8,6 +8,7 @@
           <!-- SEO & PWA Metadata -->
      <meta name="description" content="Distraction-free fullscreen browser botanical display with 6 curated twilight and rain themes, configurable bloom dwell timers, and auto-hiding controls.">
      <meta name="theme-color" content="#06060b">
+     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
      <link rel="canonical" href="https://prajwal020.github.io/Flowers/Ambient.html">
      <link rel="manifest" href="manifest.webmanifest">
      <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -304,16 +305,18 @@
                });
 
                const dwellRow = mkEl('div', 'studio-row');
-               dwellRow.append(mkEl('label', '', 'Dwell / Bloom Timer'));
+               const dwellLbl = mkEl('label', '', 'Dwell / Bloom Timer');
+               dwellLbl.htmlFor = 'ambDwellRange';
                const dwellRange = mkEl('input');
                dwellRange.type = 'range';
                dwellRange.id = 'ambDwellRange';
+               dwellRange.setAttribute('aria-label', 'Species cycle dwell seconds');
                dwellRange.min = '6';
                dwellRange.max = '28';
                dwellRange.step = '2';
                dwellRange.value = String(dwellSec);
                const dwellVal = mkEl('span', 'val', `${dwellSec}s`);
-               dwellRow.append(dwellRange, dwellVal);
+               dwellRow.append(dwellLbl, dwellRange, dwellVal);
 
                const checksBox = mkEl('div', 'seg-group');
                const rotBtn = mkEl('button', 'seg-btn active', 'Auto-Orbit: On');

@@ -5,6 +5,12 @@ import {
      loadPrefs, savePrefs, toggleFavoriteSpecies
 } from '../../src/storage/prefs.js';
 import {
+     hasCorruptStorage, getCorruptStorageReports, exportCorruptedRawBundle, clearCorruptStorageReport
+} from '../../src/storage/recovery.js';
+import {
+     CUSTOM_FLOWERS_KEY, SAVED_GARDENS_KEY, loadCustomFlowers, loadSavedGardens
+} from '../../src/storage/collections.js';
+import {
      MAX_NOTE_LENGTH, VALID_ARRANGEMENTS, sanitizeNote,
      encodeBouquetShare, decodeBouquetShare
 } from '../../src/storage/share.js';
@@ -120,4 +126,39 @@ test('decodeBouquetShare enforces strict bounds, stem limits, 8 arrangements, an
      assert.equal(invalid.ok, false);
      assert.ok(invalid.warnings.length > 0);
      assert.equal(sanitizeNote(null), '');
+});
+
+test('non-destructive storage recovery preserves unparseable raw strings and salvages partial arrays', () => {
+     clearCorruptStorageReport();
+     const badRaw = '{corrupt_garden_payload:[1,2,';
+     const mixedCustom = JSON.stringify([
+          null,
+          'bad-item',
+          { name: 'Recovered Petals', petalCount: 12, colB: '#ff6699' }
+     ]);
+     const storage = createMockStorage({
+          [SAVED_GARDENS_KEY]: badRaw,
+          [CUSTOM_FLOWERS_KEY]: mixedCustom
+     });
+
+     // Must return safe empty array for corrupt garden while NOT overwriting storage[SAVED_GARDENS_KEY]
+     assert.deepEqual(loadSavedGardens(storage), []);
+     assert.equal(storage.getItem(SAVED_GARDENS_KEY), badRaw);
+     assert.equal(hasCorruptStorage(), true);
+     const reports = getCorruptStorageReports();
+     assert.equal(reports.length, 1);
+     assert.equal(reports[0].key, SAVED_GARDENS_KEY);
+     assert.equal(reports[0].raw, badRaw);
+
+     const bundle = exportCorruptedRawBundle();
+     assert.equal(bundle.schema, 'nocturne-herbarium-corrupt-backup');
+     assert.equal(bundle.entries[0].raw, badRaw);
+
+     // Partial valid array items must still be salvaged cleanly
+     const flowers = loadCustomFlowers(storage);
+     assert.equal(flowers.length, 1);
+     assert.equal(flowers[0].name, 'Recovered Petals');
+
+     clearCorruptStorageReport();
+     assert.equal(hasCorruptStorage(), false);
 });

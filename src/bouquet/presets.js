@@ -3,6 +3,7 @@
  */
 
 import { MAX_BOUQUET_STEMS, VALID_ARRANGEMENTS, sanitizeNote, sanitizeText } from '../storage/share.js';
+import { readJsonSafe } from '../storage/recovery.js';
 
 export const SAVED_BOUQUETS_KEY = 'nh_saved_bouquets_v1';
 
@@ -104,10 +105,9 @@ export const OCCASION_PRESETS = {
 export function loadSavedBouquets(validSpeciesIds, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
      try {
           if (!storage) return [];
-          const raw = storage.getItem(SAVED_BOUQUETS_KEY);
-          if (!raw) return [];
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
+          const res = readJsonSafe(SAVED_BOUQUETS_KEY, storage, 'array');
+          if (!res.ok || !res.value) return [];
+          const parsed = res.value;
           const spSet = new Set(validSpeciesIds);
           return parsed.slice(0, 15).map(item => {
                if (!item || typeof item !== 'object' || !Array.isArray(item.stems)) return null;

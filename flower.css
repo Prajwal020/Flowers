@@ -258,23 +258,47 @@ input[type="range"] {
      -webkit-appearance: none;
      appearance: none;
      width: 92px;
+     height: 24px;
+     min-height: 24px;
+     background: transparent;
+     outline: none;
+     cursor: pointer;
+     margin: 0;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
      height: 4px;
      border-radius: 999px;
      background: var(--btn-hover);
-     outline: none;
-     cursor: pointer;
+}
+
+input[type="range"]::-moz-range-track {
+     height: 4px;
+     border-radius: 999px;
+     background: var(--btn-hover);
 }
 
 input[type="range"]::-webkit-slider-thumb {
      -webkit-appearance: none;
      appearance: none;
-     width: 13px;
-     height: 13px;
+     width: 14px;
+     height: 14px;
+     margin-top: -5px;
      border-radius: 50%;
      background: var(--text);
      box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
      cursor: pointer;
      transition: transform 0.15s ease;
+}
+
+input[type="range"]::-moz-range-thumb {
+     width: 14px;
+     height: 14px;
+     border: none;
+     border-radius: 50%;
+     background: var(--text);
+     box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+     cursor: pointer;
 }
 
 input[type="range"]::-webkit-slider-thumb:hover {
@@ -284,16 +308,18 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .palettes {
      display: flex;
      align-items: center;
-     gap: 6px;
+     gap: 5px;
 }
 
 .swatch {
-     width: 16px;
-     height: 16px;
+     width: 24px;
+     height: 24px;
      border-radius: 50%;
-     border: 1.5px solid var(--border);
+     border: 1.5px solid transparent;
+     padding: 3px;
+     background-clip: content-box !important;
+     background-origin: content-box;
      cursor: pointer;
-     padding: 0;
      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -608,7 +634,8 @@ body:has(.top-right-pills) .hint {
      background: var(--btn-bg);
      color: var(--muted);
      font-size: 10px;
-     padding: 4px 8px;
+     padding: 4px 9px;
+     min-height: 24px;
      border-radius: 999px;
      cursor: pointer;
 }
@@ -750,8 +777,8 @@ body:has(.top-right-pills) .hint {
           gap: 8px;
      }
      .swatch {
-          width: 18px;
-          height: 18px;
+          width: 24px;
+          height: 24px;
      }
      input[type="range"] {
           width: 78px;

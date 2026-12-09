@@ -1,0 +1,38 @@
+# Nocturne Herbarium — Mobile Touch, Viewport & Cross-Browser Verification Checklist
+
+## 1. Automated Viewport & Touch Verification Status
+
+| Viewport | Layout Check | Canvas Touch Action (`touch-action: none`) | Horizontal Overflow (`scrollWidth - innerWidth <= 1`) | Status |
+|---:|---|---|---|---|
+| **320 × 780** | Small portrait phone (`index.html`, `LilyBloom.html`, `Bouquet.html`, `Tour.html`, `Garden.html`, `Designer.html`, `Ambient.html`) | Enforced via CSS `canvas { touch-action: none }` | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **375 × 780** | Standard compact mobile | Single-finger orbit drag + 2-finger pinch zoom (`controller.js`) | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **430 × 780** | Large smartphone portrait | Scrollable bottom dock (`overflow-x: auto`, `24px × 24px` swatch hit targets) | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **768 × 900** | Tablet portrait | Responsive studio drawer & HUD centering (`env(safe-area-inset-*)`) | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **1024 × 900** | Tablet landscape / compact laptop | Full HUD + side studio panel clearance | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **1440 × 900** | Desktop display | Default desktop dock & expanded controls | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+| **1920 × 900** | Full HD desktop | Canvas DPR capping & centered framing | Verified `<= 1px` across all 7 core pages | **Automated Pass** (Headless Chrome) |
+
+---
+
+## 2. Automated Cross-Browser Execution Matrix
+
+| Browser / Platform | WebGL Renderer Used in Run | Core Suite Result | Notes |
+|---|---|---|---|
+| **Chromium / Google Chrome `158` (Windows)** | `ANGLE Vulkan SwiftShader` (`isSoftwareRasterizer: true`) | `axe-a11y` (`10/10` passed), `Responsive Viewport Sweep` (`7/7` passed) | Default verification engine; zero CSP or console errors |
+| **Microsoft Edge (Windows, `msedge` channel)** | — | **Not run (launch failure)** | Headless `msedge.exe` exited on launch (`Crashpad TransactNamedPipe 0x6D`) in this Windows environment |
+| **Mozilla Firefox (Desktop)** | — | **Not run** | Firefox binary is not installed in this Windows test environment |
+| **Apple Safari (macOS) / iOS Safari** | — | **Not run** | Requires macOS/iOS host (Playwright WebKit on Windows is excluded and does not emulate iOS Safari WebGL/audio policies) |
+| **Android Chrome (Physical Hardware)** | — | **Not run** | No physical Android smartphone attached to test environment |
+
+---
+
+## 3. Manual Physical Device Testing Checklist (For Owner / QA Verification)
+
+When testing directly on physical iOS and Android devices via `https://prajwal020.github.io/Flowers/`:
+
+- [ ] **Single-Finger Orbit:** Drag slowly and briskly across the center canvas on a species page (`LilyBloom.html`) — camera orbits smoothly without triggering pull-to-refresh or rubber-band scrolling (`touch-action: none`).
+- [ ] **Pinch-to-Zoom:** Two-finger pinch in/out zooms between `0.65×` and `2.3×` cleanly without triggering Safari page pinch-zoom.
+- [ ] **Safe Areas (Notch & Home Indicator):** Top gallery back-link and bottom HUD dock clear dynamic island / notch and iOS home indicator (`env(safe-area-inset-top)`, `env(safe-area-inset-bottom)`).
+- [ ] **Bouquet Studio on 375px Portrait:** Open `Bouquet.html`, collapse/expand composer, tap stems (`min-height: 24px` swatch targets), scroll inside composer sheet without dragging the background canvas, open gift envelope, and test `Sound On` unmute on tap (iOS Web Audio user-gesture unlock).
+- [ ] **Landscape Phone (`~844 × 390`):** Flip device sideways — verify `.dock` stays horizontally scrollable inside safe area and `.settings-panel` fits `max-height: calc(100dvh - 104px)` cleanly.
+- [ ] **Thermal & Battery Check:** Enable `Battery Saver` (`Settings → Battery Saver: On`) and confirm `30 FPS` cap + `1× DPR` keep frame pacing steady on entry-level mobile GPUs.

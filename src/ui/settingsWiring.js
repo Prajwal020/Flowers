@@ -6,6 +6,7 @@
 import { clamp } from '../math/prng.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs } from '../storage/prefs.js';
 import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
+import { exportCorruptedRawBundle, hasCorruptStorage } from '../storage/recovery.js';
 import { generateBenchmarkReport } from '../performance/manager.js';
 import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
 
@@ -160,6 +161,17 @@ export function wireSettingsAndExportControls({
           notify('Exported configuration backup');
      });
 
+     if (ui.recoverRawBtn) {
+          ui.recoverRawBtn.addEventListener('click', () => {
+               const rawBundle = exportCorruptedRawBundle();
+               triggerTrackedDownload(
+                    new Blob([JSON.stringify(rawBundle, null, 2)], { type: 'application/json' }),
+                    `nocturne-corrupt-raw-recovery-${new Date().toISOString().slice(0, 10)}.json`
+               );
+               notify(`Exported ${rawBundle.entries.length} unparsed raw storage snapshot(s)`);
+          });
+     }
+
      const syncRangeSliders = () => {
           ui.windRange.value = String(Math.round(prefs.windStrength * 100));
           ui.atmoRange.value = String(Math.round(prefs.atmoDensity * 100));
@@ -218,6 +230,7 @@ export function wireSettingsAndExportControls({
           ui.clearDataBtn.dataset.confirm = '';
           ui.clearDataBtn.textContent = 'Clear';
           deleteAllLocalData();
+          if (ui.recoverRawBtn) ui.recoverRawBtn.hidden = !hasCorruptStorage();
           notify('Deleted all saved Nocturne data');
      });
 

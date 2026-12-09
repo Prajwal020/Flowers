@@ -8,6 +8,7 @@ import { sortBufferBySeed, computePrefixCount, zoomDistanceFactor } from '../geo
 import { SPECIES_LOD_MINIMUMS } from '../species/registry.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
 import { loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
+import { hasCorruptStorage, scanAllLocalStorageHealth } from '../storage/recovery.js';
 import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
@@ -16,6 +17,7 @@ import { createBloomController } from './bloomController.js';
 import { createRenderScheduler } from './scheduler.js';
 import { createCameraController, rotationMatrixInto } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
+import { createFocusTrap } from '../ui/focusTrap.js';
 import { wireSettingsAndExportControls } from '../ui/settingsWiring.js';
 
 export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
@@ -429,35 +431,56 @@ export function initFlower(cfg) {
           });
      }
 
-     const toggleInfo = (force) => {
+     let infoTrap = null, settingsTrap = null, exportTrap = null;
+
+     const toggleInfo = (force, { restoreFocus = true } = {}) => {
           const open = force !== undefined ? force : !ui.infoPanel.classList.contains('open');
-          if (open) { toggleSettings(false); toggleExport(false); }
+          if (open) {
+               if (ui.settingsPanel.classList.contains('open')) toggleSettings(false, { restoreFocus: false });
+               if (ui.exportPanel.classList.contains('open')) toggleExport(false, { restoreFocus: false });
+          }
           ui.infoPanel.classList.toggle('open', open);
           ui.infoBtn.setAttribute('aria-expanded', String(open));
           ui.infoBtn.classList.toggle('on', open);
+          if (infoTrap) {
+               if (open) infoTrap.activate(ui.infoBtn);
+               else infoTrap.deactivate({ restore: restoreFocus });
+          }
      };
 
-     const toggleSettings = (force) => {
+     const toggleSettings = (force, { restoreFocus = true } = {}) => {
           const open = force !== undefined ? force : !ui.settingsPanel.classList.contains('open');
           if (open) {
-               if (ui.infoPanel.classList.contains('open')) toggleInfo(false);
-               toggleExport(false);
+               if (ui.infoPanel.classList.contains('open')) toggleInfo(false, { restoreFocus: false });
+               if (ui.exportPanel.classList.contains('open')) toggleExport(false, { restoreFocus: false });
           }
           ui.settingsPanel.classList.toggle('open', open);
           ui.settingsBtn.setAttribute('aria-expanded', String(open));
           ui.settingsBtn.classList.toggle('on', open);
+          if (settingsTrap) {
+               if (open) settingsTrap.activate(ui.settingsBtn);
+               else settingsTrap.deactivate({ restore: restoreFocus });
+          }
      };
 
-     const toggleExport = (force) => {
+     const toggleExport = (force, { restoreFocus = true } = {}) => {
           const open = force !== undefined ? force : !ui.exportPanel.classList.contains('open');
           if (open) {
-               if (ui.infoPanel.classList.contains('open')) toggleInfo(false);
-               if (ui.settingsPanel.classList.contains('open')) toggleSettings(false);
+               if (ui.infoPanel.classList.contains('open')) toggleInfo(false, { restoreFocus: false });
+               if (ui.settingsPanel.classList.contains('open')) toggleSettings(false, { restoreFocus: false });
           }
           ui.exportPanel.classList.toggle('open', open);
           ui.exportBtn.setAttribute('aria-expanded', String(open));
           ui.exportBtn.classList.toggle('on', open);
+          if (exportTrap) {
+               if (open) exportTrap.activate(ui.exportBtn);
+               else exportTrap.deactivate({ restore: restoreFocus });
+          }
      };
+
+     infoTrap = createFocusTrap(ui.infoPanel, { initialFocusEl: ui.closeInfoBtn, onEscape: () => toggleInfo(false) });
+     settingsTrap = createFocusTrap(ui.settingsPanel, { initialFocusEl: ui.closeSetBtn, onEscape: () => toggleSettings(false) });
+     exportTrap = createFocusTrap(ui.exportPanel, { initialFocusEl: ui.closeExportBtn, onEscape: () => toggleExport(false) });
 
      ui.bloomRange.addEventListener('input', () => {
           bloomCtrl.setScrub(Number(ui.bloomRange.value) / 1000);
@@ -603,6 +626,9 @@ export function initFlower(cfg) {
      }
 
      function destroy() {
+          if (infoTrap) infoTrap.deactivate({ restore: false });
+          if (settingsTrap) settingsTrap.deactivate({ restore: false });
+          if (exportTrap) exportTrap.deactivate({ restore: false });
           if (activeRec) {
                try { activeRec.cancel(); } catch (_) {}
                activeRec = null;
@@ -956,5 +982,9 @@ export function initFlower(cfg) {
 
      scheduler.start();
      if (prefs.perfOpen && B) updatePerfHUD();
+     if (scanAllLocalStorageHealth() || hasCorruptStorage()) {
+          if (ui.recoverRawBtn) ui.recoverRawBtn.hidden = false;
+          notify('Corrupted local data preserved — download Raw Recovery in Settings');
+     }
      return engineApi;
 }

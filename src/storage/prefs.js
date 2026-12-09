@@ -3,6 +3,7 @@
  */
 
 import { clamp } from '../math/prng.js';
+import { readJsonSafe } from './recovery.js';
 
 export const PREFS_KEY = 'nh_prefs_v1';
 
@@ -69,20 +70,22 @@ export function sanitizePrefs(parsed) {
 export function loadPrefs(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
      try {
           if (!storage) return { ...DEFAULT_PREFS, favorites: [] };
-          const raw = storage.getItem(PREFS_KEY);
-          if (!raw) return { ...DEFAULT_PREFS, favorites: [] };
-          return sanitizePrefs(JSON.parse(raw));
+          const res = readJsonSafe(PREFS_KEY, storage, 'object');
+          if (!res.ok || !res.value) return { ...DEFAULT_PREFS, favorites: [] };
+          return sanitizePrefs(res.value);
      } catch (_) {
           return { ...DEFAULT_PREFS, favorites: [] };
      }
 }
 
 /**
- * Safely persists preference object to `storage`, ignoring quota or private-mode exceptions.
+ * Safely persists preference object to `storage`, preserving any pre-existing unparseable blob in recovery before writing.
  */
 export function savePrefs(prefs, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
      try {
           if (!storage) return false;
+          // Preserve raw corrupt snapshot non-destructively in memory before overwriting
+          readJsonSafe(PREFS_KEY, storage, 'object');
           storage.setItem(PREFS_KEY, JSON.stringify(sanitizePrefs(prefs)));
           return true;
      } catch (_) {

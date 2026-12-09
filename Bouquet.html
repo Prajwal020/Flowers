@@ -8,6 +8,7 @@
           <!-- SEO & PWA Metadata -->
      <meta name="description" content="Compose 1 to 5 interactive 3D stems across 8 spatial arrangements and 9 occasions, seal a private animated envelope gift link, and share.">
      <meta name="theme-color" content="#06060b">
+     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
      <link rel="canonical" href="https://prajwal020.github.io/Flowers/Bouquet.html">
      <link rel="manifest" href="manifest.webmanifest">
      <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -614,7 +615,7 @@
           </select>
 
           <div class="species-grid" id="speciesGrid" role="group" aria-label="Botanical species selection"></div>
-          <div class="stem-chips" id="stemChips" aria-label="Selected stems (click a chip to resize, tilt, or reorder)"></div>
+          <div class="stem-chips" id="stemChips" role="group" aria-label="Selected stems (click a chip to resize, tilt, or reorder)"></div>
 
           <div class="stem-inspector" id="stemInspector" aria-label="Selected stem controls">
                <div class="insp-row">
@@ -647,7 +648,7 @@
           </div>
 
           <div class="privacy-hint" id="privacyHint">Links encode your bouquet in the URL fragment (not encrypted; anyone with the link can view it).</div>
-          <div class="saved-row" id="savedRow" aria-label="Saved local bouquets"></div>
+          <div class="saved-row" id="savedRow" role="group" aria-label="Saved local bouquets"></div>
 
           <div class="comp-row" id="arrRow" role="group" aria-label="Bouquet arrangement style"></div>
           <button type="button" class="btn primary" id="composeBtn" disabled style="justify-content:center; padding:8px 14px;">Pick 1–5 stems to Create</button>
@@ -660,6 +661,7 @@
           import { ARRANGEMENT_OPTIONS, OCCASION_PRESETS, loadSavedBouquets, saveBouquetEntry, deleteSavedBouquet } from './src/bouquet/presets.js';
           import { loadCustomFlowers } from './src/storage/collections.js';
           import { decodeCustomFlowerShare } from './src/designer/generator.js';
+          import { createFocusTrap } from './src/ui/focusTrap.js';
           import { sanitizeNote, sanitizeText, MAX_NAME_LENGTH, encodeBouquetShare, decodeBouquetShare } from './src/storage/share.js';
 
           let stems = [];
@@ -1165,6 +1167,11 @@
           }
           loadFromUrl();
 
+          const giftTrap = createFocusTrap(giftEnvelopeOverlay, {
+               initialFocusEl: openGiftBtn,
+               onEscape: () => openGiftBtn.click()
+          });
+
           function showGiftEnvelope() {
                const occObj = occasion ? OCCASION_PRESETS[occasion] : null;
                envOccasion.textContent = occObj ? occObj.greeting : 'A Nocturne Herbarium Gift';
@@ -1177,12 +1184,14 @@
                replayGiftBtn.classList.remove('visible');
                giftEnvelopeOverlay.classList.remove('closing');
                giftEnvelopeOverlay.classList.add('open');
+               giftTrap.activate(replayGiftBtn);
           }
 
           openGiftBtn.addEventListener('click', () => {
                const useSound = envSoundCheck.checked;
                const useGlow = envGlowCheck.checked;
                const rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+               giftTrap.deactivate({ restore: false });
                giftEnvelopeOverlay.classList.add('closing');
                setTimeout(() => {
                     giftEnvelopeOverlay.classList.remove('open', 'closing');
@@ -1192,6 +1201,7 @@
                updateDedicationAndUrl();
                replayGiftBtn.classList.add('visible');
                showComposerBtn.classList.add('visible');
+               replayGiftBtn.focus({ preventScroll: true });
                if (engine) {
                     engine.setAtmo(useGlow ? 1 : 0, true);
                     if (useSound && engine.sound) {

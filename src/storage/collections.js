@@ -3,6 +3,7 @@
  */
 
 import { DEFAULT_PREFS, PREFS_KEY, loadPrefs, sanitizePrefs, savePrefs } from './prefs.js';
+import { readJsonSafe, clearCorruptStorageReport } from './recovery.js';
 import { SAVED_BOUQUETS_KEY, loadSavedBouquets } from '../bouquet/presets.js';
 import { BOUQUET_SPECIES } from '../species/registry.js';
 import { sanitizeCustomFlower } from '../designer/generator.js';
@@ -20,11 +21,9 @@ const SPECIES_SET = new Set(VALID_SPECIES_IDS);
 export function loadCustomFlowers(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
      try {
           if (!storage) return [];
-          const raw = storage.getItem(CUSTOM_FLOWERS_KEY);
-          if (!raw) return [];
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
-          return parsed.slice(0, MAX_SAVED_CUSTOM).map(sanitizeCustomFlower);
+          const res = readJsonSafe(CUSTOM_FLOWERS_KEY, storage, 'array');
+          if (!res.ok || !res.value) return [];
+          return res.value.slice(0, MAX_SAVED_CUSTOM).map(item => (item && typeof item === 'object' ? sanitizeCustomFlower(item) : null)).filter(Boolean);
      } catch (_) {
           return [];
      }
@@ -89,11 +88,9 @@ export function sanitizeGardenEntry(raw) {
 export function loadSavedGardens(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
      try {
           if (!storage) return [];
-          const raw = storage.getItem(SAVED_GARDENS_KEY);
-          if (!raw) return [];
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return [];
-          return parsed.slice(0, MAX_SAVED_GARDENS).map(sanitizeGardenEntry).filter(Boolean);
+          const res = readJsonSafe(SAVED_GARDENS_KEY, storage, 'array');
+          if (!res.ok || !res.value) return [];
+          return res.value.slice(0, MAX_SAVED_GARDENS).map(sanitizeGardenEntry).filter(Boolean);
      } catch (_) {
           return [];
      }
@@ -215,6 +212,7 @@ export function deleteAllLocalData(storage = typeof localStorage !== 'undefined'
           storage.removeItem(SAVED_BOUQUETS_KEY);
           storage.removeItem(CUSTOM_FLOWERS_KEY);
           storage.removeItem(SAVED_GARDENS_KEY);
+          clearCorruptStorageReport();
           return true;
      } catch (_) {
           return false;

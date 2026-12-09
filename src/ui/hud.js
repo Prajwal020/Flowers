@@ -3,6 +3,7 @@
  */
 
 import { ATMOS_PRESETS } from '../storage/prefs.js';
+import { hasCorruptStorage } from '../storage/recovery.js';
 import { SPECIES_CATALOG } from '../species/registry.js';
 import { registerPWA } from '../storage/pwa.js';
 
@@ -157,6 +158,7 @@ export function buildHUD(cfg, palettes, prefs) {
      // Settings popover
      const settingsPanel = mkEl('div', 'settings-panel');
      settingsPanel.setAttribute('role', 'dialog');
+     settingsPanel.setAttribute('aria-modal', 'true');
      settingsPanel.setAttribute('aria-label', 'Display, atmosphere, and audio settings');
 
      const sHead = mkEl('div', 'settings-head');
@@ -258,11 +260,13 @@ export function buildHUD(cfg, palettes, prefs) {
      const backupImportBtn = makeBtn('backupImportBtn', 'Import JSON', 'Restore preferences & collections JSON', 'seg-btn');
      const resetPrefsBtn = makeBtn('resetPrefsBtn', 'Reset', 'Reset visual/audio preferences', 'seg-btn');
      const clearDataBtn = makeBtn('clearDataBtn', 'Clear', 'Delete all saved local Nocturne data', 'seg-btn danger');
+     const recoverRawBtn = makeBtn('recoverRawBtn', 'Raw Recovery', 'Download raw unparseable localStorage entries without losing them', 'seg-btn');
+     recoverRawBtn.hidden = !hasCorruptStorage();
      const backupFileInput = mkEl('input');
      backupFileInput.type = 'file';
      backupFileInput.accept = 'application/json,.json';
      backupFileInput.hidden = true;
-     backupSeg.append(backupExportBtn, backupImportBtn, resetPrefsBtn, clearDataBtn, backupFileInput);
+     backupSeg.append(backupExportBtn, backupImportBtn, recoverRawBtn, resetPrefsBtn, clearDataBtn, backupFileInput);
      backupRow.append(backupSeg);
 
      settingsPanel.append(
@@ -275,6 +279,7 @@ export function buildHUD(cfg, palettes, prefs) {
      const exportPanel = mkEl('div', 'export-panel');
      exportPanel.id = 'exportPanel';
      exportPanel.setAttribute('role', 'dialog');
+     exportPanel.setAttribute('aria-modal', 'true');
      exportPanel.setAttribute('aria-label', 'High-resolution image and WebM video export studio');
 
      const eHead = mkEl('div', 'settings-head');
@@ -329,6 +334,7 @@ export function buildHUD(cfg, palettes, prefs) {
      // Botanical & Mathematical Info Drawer
      const infoPanel = mkEl('div', 'info-panel');
      infoPanel.setAttribute('role', 'dialog');
+     infoPanel.setAttribute('aria-modal', 'true');
      infoPanel.setAttribute('aria-label', 'Botanical specimen details and procedural math');
 
      const iHead = mkEl('div', 'settings-head');
@@ -387,6 +393,6 @@ export function buildHUD(cfg, palettes, prefs) {
           perfExportJsonBtn, perfExportCsvBtn, snapBtn,
           exportBtn, exportPanel, closeExportBtn, eResSelect, eModeBtns, eCardInput,
           exportPngBtn, recordWebmBtn, exportStatus,
-          backupExportBtn, backupImportBtn, backupFileInput, resetPrefsBtn, clearDataBtn
+          backupExportBtn, backupImportBtn, recoverRawBtn, backupFileInput, resetPrefsBtn, clearDataBtn
      };
 }
