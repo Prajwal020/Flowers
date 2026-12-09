@@ -153,7 +153,10 @@ flowchart LR
 
 ### Adaptive Quality, Prefix LOD & Measured Benchmark Deltas
 
-Vertices are sorted in-place on load using a 64-bucket **American Flag Sort** (`src/geometry/lod.js`, `< 1 KB` temporary scratch) keeping stems prioritized inside low buckets and cutting submitted `gl.drawArrays()` vertices directly without losing petals or triggering runtime buffer rebuild stalls:
+Vertices are sorted in-place on load using a 64-bucket **American Flag Sort** (`src/geometry/lod.js`, `< 1 KB` temporary scratch) keeping stems prioritized inside low buckets and cutting submitted `gl.drawArrays()` vertices directly without losing petals or triggering runtime buffer rebuild stalls.
+
+> [!NOTE]
+> **GPU Buffer Memory Honesty:** `Low` and `Battery Saver` cut **submitted vertex count (`drawArrays` `-66.2%` to `-66.7%`)**, fragment work, and backbuffer resolution (`1.0×` vs `2.0×` DPR), **but do NOT reduce GPU VBO allocation or `gl.bufferData` upload bytes**. Full sorted buffers (`11.34 MB`–`35.19 MB`) remain resident in WebGL memory (`0` extra bytes uploaded during `Low -> Ultra` switches) so quality changes preserve bloom/camera state without synchronous geometry-rebuild stalls.
 
 | Quality Tier | Target FPS | Point Prefix Ratio | Thread Ratio | Atmosphere | Max DPR |
 | :--- | :--- | :--- | :--- | :--- | :--- |
