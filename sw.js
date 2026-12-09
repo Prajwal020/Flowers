@@ -3,7 +3,7 @@
  */
 
 const CACHE_PREFIX = 'nocturne-herbarium-';
-const CACHE_NAME = 'nocturne-herbarium-v2.0.0';
+const CACHE_NAME = 'nocturne-herbarium-v3.0.0';
 
 const CORE_SHELL = [
      './',

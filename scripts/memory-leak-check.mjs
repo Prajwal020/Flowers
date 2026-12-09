@@ -94,14 +94,16 @@ export async function runMemoryLeakHarness(baseUrl, existingBrowser = null) {
 
           const routes = ['LilyBloom.html', 'Rose.html', 'Lotus.html', 'Bouquet.html', 'Garden.html'];
           const navSamples = [];
-          await pageNav.goto(`${baseUrl}/${routes[0]}`, { waitUntil: 'domcontentloaded' });
-          await pageNav.waitForTimeout(400);
+          await pageNav.goto(`${baseUrl}/${routes[0]}`, { waitUntil: 'load' });
+          await pageNav.waitForFunction(() => window.__NH_MEM && window.__NH_MEM.bufs.size >= 6);
+          await pageNav.waitForTimeout(300);
           navSamples.push({ cycle: 0, ...(await collectForcedGcStats(pageNav, cdpNav)) });
 
           for (let i = 1; i <= 50; i++) {
-               await pageNav.goto(`${baseUrl}/${routes[i % routes.length]}`, { waitUntil: 'domcontentloaded' });
-               await pageNav.waitForTimeout(160);
+               await pageNav.goto(`${baseUrl}/${routes[i % routes.length]}`, { waitUntil: 'load' });
                if (checkpoints.includes(i)) {
+                    await pageNav.waitForFunction(() => window.__NH_MEM && window.__NH_MEM.bufs.size >= 6);
+                    await pageNav.waitForTimeout(300);
                     navSamples.push({ cycle: i, ...(await collectForcedGcStats(pageNav, cdpNav)) });
                }
           }
@@ -113,8 +115,9 @@ export async function runMemoryLeakHarness(baseUrl, existingBrowser = null) {
           const pageReb = await ctxRebuild.newPage();
           const cdpReb = await ctxRebuild.newCDPSession(pageReb);
           await cdpReb.send('HeapProfiler.enable');
-          await pageReb.goto(`${baseUrl}/LilyBloom.html`, { waitUntil: 'domcontentloaded' });
-          await pageReb.waitForTimeout(450);
+          await pageReb.goto(`${baseUrl}/LilyBloom.html`, { waitUntil: 'load' });
+          await pageReb.waitForFunction(() => window.__NH_MEM && window.__NH_MEM.bufs.size >= 6);
+          await pageReb.waitForTimeout(300);
           const rebSamples = [];
           rebSamples.push({ cycle: 0, ...(await collectForcedGcStats(pageReb, cdpReb)) });
 

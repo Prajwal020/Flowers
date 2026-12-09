@@ -1,6 +1,6 @@
 {
   "name": "nocturne-herbarium",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Interactive procedural WebGL botanical art gallery featuring 17 mathematical flower species, bouquet composer, and digital gifting",
   "private": true,
   "type": "module",

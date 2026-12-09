@@ -141,3 +141,8 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
 - Exposed `gpuVendor`, `viewport`, `rawDpr`, and `userAgent` in [`src/webgl/renderer.js`](../src/webgl/renderer.js) and [`src/engine/flowerEngine.js`](../src/engine/flowerEngine.js).
 - Added [`generateDeviceReport()`](../src/performance/manager.js) and `#perfCopyDeviceBtn` (`Copy device report`) inside the HUD Diagnostics Overlay (`src/ui/hud.js`, `src/ui/settingsWiring.js`, responsive wrap in `flower.css`) with clipboard write + textarea fallback + toast confirmation.
 - Documented real-phone capture workflow in [`docs/MOBILE_CHECKLIST.md`](MOBILE_CHECKLIST.md) and verified with unit + Playwright E2E tests.
+
+### Final Hardening Gate (`v3.0.0` Bump, Re-benchmark & Multi-Engine E2E)
+- Bumped `package.json` `"version"` and `sw.js` `CACHE_NAME` (`nocturne-herbarium-v3.0.0`) after Tasks 1–8 passed cleanly.
+- Re-executed `npm run check` (`199 passed`), `npm run test:unit` (`45 passed`), [`scripts/benchmark.mjs`](../scripts/benchmark.mjs) (`docs/v3-final-benchmark.json` + `docs/memory-leak-evidence.json`, forced-GC nav `-0.23%` / rebuild `+2.17%`), Chromium Desktop (`81/81`), Mobile Chromium (`21/21`), Playwright WebKit (`21/21`), and Playwright Firefox (`21/21` outside sandbox).
+- Updated `docs/V3_REPORT.md`, `docs/BENCHMARKS.md`, `README.md`, and `CHANGELOG.md` strictly with observed measurements and explicit Known Limitations / Not Run disclosures.
