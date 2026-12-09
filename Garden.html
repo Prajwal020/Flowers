@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+     <meta charset="utf-8">
+     <meta name="viewport" content="width=device-width,initial-scale=1">
+     <meta name="description" content="Cultivate your own interactive 3D Nocturne Herbarium botanical garden with up to 8 blooming procedural flowers, atmospheric wind, rain, fireflies, presets, and sharable links.">
+     <title>My Botanical Garden — Nocturne Herbarium</title>
+     <link rel="icon" type="image/svg+xml" href="favicon.svg">
+     <link rel="stylesheet" href="flower.css">
+</head>
+
+<body>
+     <canvas id="gl"></canvas>
+     <script type="module">
+          import { initFlower } from './src/engine/flowerEngine.js';
+          import { mkEl } from './src/ui/hud.js';
+          import { BOUQUET_SPECIES } from './src/species/registry.js';
+          import { MOODS, VARIANTS } from './src/bouquet/composer.js';
+          import { loadPrefs, savePrefs } from './src/storage/prefs.js';
+          import {
+               MAX_GARDEN_PLANTS,
+               loadCustomFlowers,
+               loadSavedGardens,
+               saveGardenEntry,
+               deleteGardenEntry,
+               sanitizeGardenEntry
+          } from './src/storage/collections.js';
+          import {
+               GARDEN_PRESETS,
+               composeGardenScene,
+               encodeGardenShare,
+               decodeGardenShare
+          } from './src/garden/composer.js';
+
+          let garden = sanitizeGardenEntry({
+               id: 'my-garden',
+               name: 'Moonlit Garden',
+               envId: 'moonlit',
+               wind: GARDEN_PRESETS.moonlit.wind,
+               glow: GARDEN_PRESETS.moonlit.glow,
+               rain: GARDEN_PRESETS.moonlit.rain,
+               fireflies: GARDEN_PRESETS.moonlit.fireflies,
+               plants: GARDEN_PRESETS.moonlit.plants.map(p => ({ ...p }))
+          });
+          let selectedUid = garden.plants[0]?.uid || null;
+
+          const decoded = decodeGardenShare(location.hash);
+          if (decoded.ok && decoded.garden) {
+               garden = decoded.garden;
+               selectedUid = garden.plants[0]?.uid || null;
+          } else if (decoded.importedCustom) {
+               const added = {
+                    uid: `cf-${Date.now()}`,
+                    speciesId: 'custom',
+                    customParams: decoded.importedCustom,
+                    x: 0.0,
+                    z: 0.38,
+                    scale: 1.05,
+                    rotY: 0,
+                    colorIdx: 0
+               };
+               garden.plants = [added, ...garden.plants].slice(0, MAX_GARDEN_PLANTS);
+               selectedUid = added.uid;
+          }
+
+          const moodPalettes = {
+               moonlight: { name: 'Moonlight', swatch: MOODS.moonlight.swatch, moodKey: 'moonlight' },
+               natural: { name: 'Natural', swatch: MOODS.natural.swatch, moodKey: 'natural' },
+               golden: { name: 'Golden Hour', swatch: MOODS.golden.swatch, moodKey: 'golden' },
+               nocturne: { name: 'Neon Twilight', swatch: MOODS.nocturne.swatch, moodKey: 'nocturne' }
+          };
+
+          const getPreset = () => GARDEN_PRESETS[garden.envId] || GARDEN_PRESETS.moonlit;
+
+          const engine = initFlower({
+               slug: 'garden',
+               title: garden.name,
+               latin: `${garden.plants.length} Living Specimens`,
+               palettes: moodPalettes,
+               bloomDuration: 6.2,
+               yOff: 0.24,
+               initYaw: 0.0,
+               initPitch: 0.14,
+               initZoom: 0.88,
+               fovScale: 0.92,
+               buildScene: (pal) => {
+                    const pr = { ...getPreset(), moodKey: pal.moodKey || getPreset().moodKey };
+                    return composeGardenScene({ plants: garden.plants, preset: pr, selectedUid });
+               },
+               statusFor: (b) => `${garden.name} · ${garden.plants.length} plants · ${Math.round(b * 100)}%`,
+               info: {
+                    composition: 'Personal nocturnal sanctuary placing multiple autonomous 3D specimens on a shared illuminated bed.',
+                    variety: 'Mixes up to 8 botanical species or user-designed procedural flowers with adaptive point budgeting.',
+                    math: 'Dynamically scales specimen vertex density (~3.3 / count) and frames local Frenet bases across world-space Bezier stems.'
+               }
+          });
+
+          if (engine) {
+               const applyEnvToEngine = (pr) => {
+                    engine.setAtmo(pr.atmoIdx ?? 1, true);
+                    engine.setTheme(pr.themeIdx ?? 1, true);
+                    const p = loadPrefs();
+                    p.windStrength = garden.wind;
+                    p.glowIntensity = garden.glow;
+                    savePrefs(p);
+                    if (engine.ui.windRange) engine.ui.windRange.value = String(Math.round(garden.wind * 100));
+                    if (engine.ui.glowRange) engine.ui.glowRange.value = String(Math.round(garden.glow * 100));
+               };
+               applyEnvToEngine(getPreset());
+
+               const togglePill = mkEl('button', 'btn studio-toggle-pill', 'Garden Studio');
+               togglePill.id = 'toggleGardenBtn';
+               togglePill.type = 'button';
+               togglePill.setAttribute('aria-expanded', 'true');
+
+               const panel = mkEl('aside', 'studio-panel');
+               panel.id = 'gardenPanel';
+               panel.setAttribute('aria-label', 'Personal Botanical Garden controls');
+
+               const head = mkEl('div', 'settings-head');
+               const plantCountLbl = mkEl('span', '', `My Garden (${garden.plants.length}/${MAX_GARDEN_PLANTS})`);
+               const headBtns = mkEl('div', 'seg-group');
+               const rebloomAllBtn = mkEl('button', 'seg-btn', 'Bloom');
+               rebloomAllBtn.type = 'button';
+               rebloomAllBtn.id = 'gardenBloomBtn';
+               const resetGardenBtn = mkEl('button', 'seg-btn', 'Reset');
+               resetGardenBtn.type = 'button';
+               resetGardenBtn.id = 'gardenResetBtn';
+               headBtns.append(rebloomAllBtn, resetGardenBtn);
+               head.append(plantCountLbl, headBtns);
+
+               const gardenNameInput = mkEl('input', 'panel-input');
+               gardenNameInput.type = 'text';
+               gardenNameInput.id = 'gardenNameInput';
+               gardenNameInput.maxLength = 36;
+               gardenNameInput.value = garden.name;
+               gardenNameInput.placeholder = 'Garden sanctuary name...';
+               gardenNameInput.setAttribute('aria-label', 'Garden name');
+
+               const presetLbl = mkEl('div', 'studio-sec-lbl', '7 Sanctuary Themes');
+               const presetSel = mkEl('select', 'panel-select');
+               presetSel.id = 'gardenPresetSel';
+               presetSel.setAttribute('aria-label', 'Garden preset theme');
+               Object.values(GARDEN_PRESETS).forEach(pr => {
+                    const o = mkEl('option', '', `${pr.label}`);
+                    o.value = pr.id;
+                    presetSel.appendChild(o);
+               });
+               presetSel.value = garden.envId;
+
+               const addLbl = mkEl('div', 'studio-sec-lbl', 'Plant a Specimen');
+               const addRow = mkEl('div', 'export-actions');
+               const addSel = mkEl('select', 'panel-select');
+               addSel.id = 'gardenSpeciesSel';
+               addSel.setAttribute('aria-label', 'Choose flower to plant');
+               BOUQUET_SPECIES.forEach(sp => {
+                    const o = mkEl('option', '', sp.name);
+                    o.value = `sp:${sp.id}`;
+                    addSel.appendChild(o);
+               });
+               const customSaved = loadCustomFlowers();
+               customSaved.forEach(cf => {
+                    const o = mkEl('option', '', `★ ${cf.name}`);
+                    o.value = `cf:${cf.id}`;
+                    addSel.appendChild(o);
+               });
+               const addPlantBtn = mkEl('button', 'btn primary', '+ Plant');
+               addPlantBtn.type = 'button';
+               addPlantBtn.id = 'addPlantBtn';
+               addRow.append(addSel, addPlantBtn);
+
+               const plantedLbl = mkEl('div', 'studio-sec-lbl', 'Planted Specimens (tap to adjust)');
+               const plantedWrap = mkEl('div', 'studio-chips');
+               plantedWrap.id = 'plantedList';
+
+               const inspBox = mkEl('div', 'info-body');
+               inspBox.id = 'gardenInspector';
+               const inspHead = mkEl('div', 'studio-sec-lbl', 'Selected Specimen');
+               const xInp = mkEl('input');
+               const zInp = mkEl('input');
+               const scInp = mkEl('input');
+               const rotInp = mkEl('input');
+
+               const mkSlider = (id, label, min, max, step, val, inp) => {
+                    const row = mkEl('div', 'studio-row');
+                    const lbl = mkEl('label', '', label);
+                    lbl.setAttribute('for', id);
+                    inp.type = 'range';
+                    inp.id = id;
+                    inp.min = String(min);
+                    inp.max = String(max);
+                    inp.step = String(step);
+                    inp.value = String(val);
+                    const valEl = mkEl('span', 'val', String(val));
+                    row.append(lbl, inp, valEl);
+                    return { row, valEl };
+               };
+               const xRow = mkSlider('gPosX', 'Left / Right', -2.0, 2.0, 0.05, 0, xInp);
+               const zRow = mkSlider('gPosZ', 'Depth Z', -1.5, 1.5, 0.05, 0, zInp);
+               const sRow = mkSlider('gScale', 'Size', 0.6, 1.4, 0.05, 1.0, scInp);
+               const rRow = mkSlider('gRot', 'Angle', -180, 180, 5, 0, rotInp);
+
+               const plantOps = mkEl('div', 'seg-group');
+               const colPlantBtn = mkEl('button', 'seg-btn', 'Tint');
+               colPlantBtn.type = 'button';
+               const dupPlantBtn = mkEl('button', 'seg-btn', 'Clone');
+               dupPlantBtn.type = 'button';
+               const rmPlantBtn = mkEl('button', 'seg-btn danger', 'Remove');
+               rmPlantBtn.type = 'button';
+               plantOps.append(colPlantBtn, dupPlantBtn, rmPlantBtn);
+               inspBox.append(inspHead, xRow.row, zRow.row, sRow.row, rRow.row, plantOps);
+
+               const envLbl = mkEl('div', 'studio-sec-lbl', 'Garden Atmosphere & Lighting');
+               const gWindInp = mkEl('input');
+               const gGlowInp = mkEl('input');
+               const wRow = mkSlider('gWind', 'Wind', 0, 2.0, 0.05, garden.wind, gWindInp);
+               const glRow = mkSlider('gGlow', 'Lighting Glow', 0.5, 1.8, 0.05, garden.glow, gGlowInp);
+
+               const actRow = mkEl('div', 'export-actions');
+               const saveGardenBtn = mkEl('button', 'btn primary', 'Save Garden');
+               saveGardenBtn.type = 'button';
+               saveGardenBtn.id = 'saveGardenBtn';
+               const shareGardenBtn = mkEl('button', 'btn', 'Share Link');
+               shareGardenBtn.type = 'button';
+               shareGardenBtn.id = 'shareGardenBtn';
+               actRow.append(saveGardenBtn, shareGardenBtn);
+
+               const savedLbl = mkEl('div', 'studio-sec-lbl', 'Saved Gardens');
+               const savedWrap = mkEl('div', 'studio-chips');
+               savedWrap.id = 'savedGardensList';
+
+               panel.append(
+                    head, gardenNameInput,
+                    presetLbl, presetSel,
+                    addLbl, addRow,
+                    plantedLbl, plantedWrap,
+                    inspBox,
+                    envLbl, wRow.row, glRow.row,
+                    actRow,
+                    savedLbl, savedWrap
+               );
+               engine.ui.hud.append(togglePill, panel);
+
+               const nameOfPlant = (pl) => {
+                    if (pl.speciesId === 'custom' && pl.customParams) return pl.customParams.name;
+                    return BOUQUET_SPECIES.find(s => s.id === pl.speciesId)?.name || pl.speciesId;
+               };
+
+               let rebuildTimer = null;
+               const rebuildGarden = (triggerRebloom = false) => {
+                    clearTimeout(rebuildTimer);
+                    plantCountLbl.textContent = `My Garden (${garden.plants.length}/${MAX_GARDEN_PLANTS})`;
+                    const h1 = document.querySelector('.title-tag h1');
+                    if (h1) h1.textContent = garden.name;
+                    document.title = `${garden.name} — Nocturne Herbarium`;
+                    engine.rebuildBuffers({ title: garden.name });
+                    if (triggerRebloom) engine.triggerBloom();
+               };
+               const scheduleRebuild = () => {
+                    clearTimeout(rebuildTimer);
+                    rebuildTimer = setTimeout(() => rebuildGarden(false), 120);
+               };
+
+               const renderInspector = () => {
+                    const pl = garden.plants.find(p => p.uid === selectedUid);
+                    inspBox.style.display = pl ? 'flex' : 'none';
+                    if (!pl) return;
+                    inspHead.textContent = `Editing: ${nameOfPlant(pl)}`;
+                    xInp.value = String(pl.x);
+                    zInp.value = String(pl.z);
+                    scInp.value = String(pl.scale);
+                    rotInp.value = String(pl.rotY);
+                    xRow.valEl.textContent = Number(pl.x).toFixed(2);
+                    zRow.valEl.textContent = Number(pl.z).toFixed(2);
+                    sRow.valEl.textContent = `${Math.round(pl.scale * 100)}%`;
+                    rRow.valEl.textContent = `${pl.rotY}°`;
+                    colPlantBtn.disabled = pl.speciesId === 'custom';
+                    dupPlantBtn.disabled = garden.plants.length >= MAX_GARDEN_PLANTS;
+               };
+
+               const renderPlantedChips = () => {
+                    plantedWrap.textContent = '';
+                    garden.plants.forEach(pl => {
+                         const b = mkEl('button', 'seg-btn' + (pl.uid === selectedUid ? ' active' : ''), nameOfPlant(pl));
+                         b.type = 'button';
+                         b.addEventListener('click', () => {
+                              selectedUid = pl.uid;
+                              renderPlantedChips();
+                              renderInspector();
+                              rebuildGarden(false);
+                         });
+                         plantedWrap.appendChild(b);
+                    });
+                    renderInspector();
+                    plantCountLbl.textContent = `My Garden (${garden.plants.length}/${MAX_GARDEN_PLANTS})`;
+               };
+
+               const renderSavedGardens = () => {
+                    savedWrap.textContent = '';
+                    const list = loadSavedGardens();
+                    if (!list.length) {
+                         savedWrap.appendChild(mkEl('span', 'export-status', 'No saved gardens yet.'));
+                         return;
+                    }
+                    list.forEach(item => {
+                         const box = mkEl('div', 'seg-group');
+                         const lb = mkEl('button', 'seg-btn', `${item.name} (${item.plants.length})`);
+                         lb.type = 'button';
+                         lb.addEventListener('click', () => {
+                              garden = sanitizeGardenEntry(item);
+                              selectedUid = garden.plants[0]?.uid || null;
+                              gardenNameInput.value = garden.name;
+                              presetSel.value = garden.envId;
+                              gWindInp.value = String(garden.wind);
+                              gGlowInp.value = String(garden.glow);
+                              applyEnvToEngine(getPreset());
+                              renderPlantedChips();
+                              rebuildGarden(true);
+                         });
+                         const db = mkEl('button', 'seg-btn danger', '×');
+                         db.type = 'button';
+                         db.addEventListener('click', () => {
+                              deleteGardenEntry(item.id);
+                              renderSavedGardens();
+                         });
+                         box.append(lb, db);
+                         savedWrap.appendChild(box);
+                    });
+               };
+
+               addPlantBtn.addEventListener('click', () => {
+                    if (garden.plants.length >= MAX_GARDEN_PLANTS) {
+                         engine.ui.toast.textContent = `Garden capped at ${MAX_GARDEN_PLANTS} specimens for smooth WebGL performance.`;
+                         engine.ui.toast.classList.add('visible');
+                         return;
+                    }
+                    const val = addSel.value;
+                    const idx = garden.plants.length;
+                    const xOff = ((idx % 4) - 1.5) * 0.65;
+                    const zOff = (Math.floor(idx / 4) - 0.5) * 0.55;
+                    let newPlant = null;
+                    if (val.startsWith('cf:')) {
+                         const id = val.slice(3);
+                         const found = loadCustomFlowers().find(c => c.id === id);
+                         if (found) newPlant = { uid: `p-${Date.now()}`, speciesId: 'custom', customParams: found, x: xOff, z: zOff, scale: 1.0, rotY: 0, colorIdx: 0 };
+                    } else if (val.startsWith('sp:')) {
+                         newPlant = { uid: `p-${Date.now()}`, speciesId: val.slice(3), x: xOff, z: zOff, scale: 1.0, rotY: 0, colorIdx: 0 };
+                    }
+                    if (!newPlant) return;
+                    garden.plants.push(newPlant);
+                    selectedUid = newPlant.uid;
+                    renderPlantedChips();
+                    rebuildGarden(true);
+               });
+
+               [xInp, zInp, scInp, rotInp].forEach(inp => {
+                    inp.addEventListener('input', () => {
+                         const pl = garden.plants.find(p => p.uid === selectedUid);
+                         if (!pl) return;
+                         pl.x = Number(xInp.value);
+                         pl.z = Number(zInp.value);
+                         pl.scale = Number(scInp.value);
+                         pl.rotY = Math.round(Number(rotInp.value));
+                         renderInspector();
+                         scheduleRebuild();
+                    });
+               });
+
+               colPlantBtn.addEventListener('click', () => {
+                    const pl = garden.plants.find(p => p.uid === selectedUid);
+                    if (!pl || pl.speciesId === 'custom') return;
+                    pl.colorIdx = ((pl.colorIdx || 0) + 1) % VARIANTS.length;
+                    rebuildGarden(false);
+               });
+
+               dupPlantBtn.addEventListener('click', () => {
+                    const pl = garden.plants.find(p => p.uid === selectedUid);
+                    if (!pl || garden.plants.length >= MAX_GARDEN_PLANTS) return;
+                    const clone = { ...pl, uid: `p-${Date.now()}`, x: Math.min(2.0, pl.x + 0.42), z: Math.max(-1.4, pl.z - 0.25) };
+                    garden.plants.push(clone);
+                    selectedUid = clone.uid;
+                    renderPlantedChips();
+                    rebuildGarden(true);
+               });
+
+               rmPlantBtn.addEventListener('click', () => {
+                    if (garden.plants.length <= 1) {
+                         engine.ui.toast.textContent = 'Keep at least one flower in the garden.';
+                         engine.ui.toast.classList.add('visible');
+                         return;
+                    }
+                    garden.plants = garden.plants.filter(p => p.uid !== selectedUid);
+                    selectedUid = garden.plants[0]?.uid || null;
+                    renderPlantedChips();
+                    rebuildGarden(false);
+               });
+
+               presetSel.addEventListener('change', () => {
+                    const pr = GARDEN_PRESETS[presetSel.value];
+                    if (!pr) return;
+                    garden.envId = pr.id;
+                    garden.name = pr.label;
+                    garden.wind = pr.wind;
+                    garden.glow = pr.glow;
+                    garden.plants = pr.plants.map((p, i) => ({ ...p, uid: `${pr.id}-${i}-${Date.now()}` }));
+                    selectedUid = garden.plants[0]?.uid || null;
+                    gardenNameInput.value = garden.name;
+                    gWindInp.value = String(garden.wind);
+                    gGlowInp.value = String(garden.glow);
+                    wRow.valEl.textContent = garden.wind.toFixed(2);
+                    glRow.valEl.textContent = garden.glow.toFixed(2);
+                    applyEnvToEngine(pr);
+                    renderPlantedChips();
+                    rebuildGarden(true);
+               });
+
+               gardenNameInput.addEventListener('input', () => {
+                    garden.name = gardenNameInput.value.slice(0, 36) || 'My Garden';
+                    const h1 = document.querySelector('.title-tag h1');
+                    if (h1) h1.textContent = garden.name;
+               });
+
+               gWindInp.addEventListener('input', () => {
+                    garden.wind = Number(gWindInp.value);
+                    wRow.valEl.textContent = garden.wind.toFixed(2);
+                    const p = loadPrefs();
+                    p.windStrength = garden.wind;
+                    savePrefs(p);
+                    if (engine.ui.windRange) engine.ui.windRange.value = String(Math.round(garden.wind * 100));
+               });
+
+               gGlowInp.addEventListener('input', () => {
+                    garden.glow = Number(gGlowInp.value);
+                    glRow.valEl.textContent = garden.glow.toFixed(2);
+                    const p = loadPrefs();
+                    p.glowIntensity = garden.glow;
+                    savePrefs(p);
+                    if (engine.ui.glowRange) engine.ui.glowRange.value = String(Math.round(garden.glow * 100));
+               });
+
+               rebloomAllBtn.addEventListener('click', () => engine.triggerBloom());
+               resetGardenBtn.addEventListener('click', () => {
+                    presetSel.value = 'moonlit';
+                    presetSel.dispatchEvent(new Event('change'));
+               });
+
+               saveGardenBtn.addEventListener('click', () => {
+                    saveGardenEntry({ ...garden, id: `g-${Date.now()}` });
+                    renderSavedGardens();
+                    engine.ui.toast.textContent = `Saved "${garden.name}"`;
+                    engine.ui.toast.classList.add('visible');
+               });
+
+               shareGardenBtn.addEventListener('click', async () => {
+                    const hash = encodeGardenShare(garden);
+                    const url = `${location.origin}${location.pathname}${hash}`;
+                    history.replaceState(null, '', hash);
+                    try {
+                         if (navigator.share) await navigator.share({ title: garden.name, url });
+                         else if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
+                         engine.ui.toast.textContent = 'Garden link copied (URL fragment)';
+                    } catch (_) {
+                         engine.ui.toast.textContent = 'Updated shared garden fragment in URL';
+                    }
+                    engine.ui.toast.classList.add('visible');
+               });
+
+               togglePill.addEventListener('click', () => {
+                    const collapsed = panel.classList.toggle('collapsed');
+                    togglePill.setAttribute('aria-expanded', String(!collapsed));
+                    togglePill.textContent = collapsed ? 'Open Studio' : 'Hide Studio';
+               });
+
+               if (decoded.warning) {
+                    engine.ui.toast.textContent = decoded.warning;
+                    engine.ui.toast.classList.add('visible');
+               }
+               if (innerWidth <= 820) {
+                    panel.classList.add('collapsed');
+                    togglePill.textContent = 'Open Studio';
+                    togglePill.setAttribute('aria-expanded', 'false');
+               }
+
+               renderPlantedChips();
+               renderSavedGardens();
+          }
+     </script>
+</body>
+
+</html>

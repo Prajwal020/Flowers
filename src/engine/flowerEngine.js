@@ -6,6 +6,8 @@ import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, n
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
+import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
+import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
 import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
@@ -33,8 +35,9 @@ export function initFlower(cfg) {
 
      let gl = null;
      try {
-          gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true })
-               || cv.getContext('experimental-webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+          const glOpts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true };
+          gl = cv.getContext('webgl', glOpts)
+               || cv.getContext('experimental-webgl', glOpts);
      } catch (_) { gl = null; }
 
      if (!gl) {
@@ -70,8 +73,16 @@ export function initFlower(cfg) {
      const vsSource = cfg.vsSource || BASE_VS;
 
      let W = 1, H = 1, DPR = 1;
+     let customViewport = null;
      let perfMgr = null;
      function resize() {
+          if (customViewport) {
+               cv.width = customViewport.width;
+               cv.height = customViewport.height;
+               DPR = Math.max(1, cv.width / Math.max(1, innerWidth));
+               gl.viewport(0, 0, cv.width, cv.height);
+               return;
+          }
           const spec = perfMgr ? perfMgr.getSpec() : QUALITY_PRESETS.medium;
           DPR = Math.min(window.devicePixelRatio || 1, spec.dprCap);
           W = innerWidth;
@@ -101,7 +112,10 @@ export function initFlower(cfg) {
           B = null;
      }
 
-     function rebuildBuffers() {
+     function rebuildBuffers(nextCfgOrOverride) {
+          if (nextCfgOrOverride && typeof nextCfgOrOverride === 'object') {
+               Object.assign(cfg, nextCfgOrOverride);
+          }
           deleteSceneBuffers();
           resetSeed(cfg.seed || 20261110);
           const built = cfg.buildScene(currentPalette);
@@ -161,6 +175,7 @@ export function initFlower(cfg) {
 
      const morphDur = cfg.morphDur || 0.38;
      const yOff = cfg.yOff !== undefined ? cfg.yOff : 0.15;
+     let currentZoom = cfg.initZoom || 1.0;
      let last = performance.now();
 
      let idleTimer = null;
@@ -312,7 +327,7 @@ export function initFlower(cfg) {
 
      const toggleInfo = (force) => {
           const open = force !== undefined ? force : !ui.infoPanel.classList.contains('open');
-          if (open) toggleSettings(false);
+          if (open) { toggleSettings(false); toggleExport(false); }
           ui.infoPanel.classList.toggle('open', open);
           ui.infoBtn.setAttribute('aria-expanded', String(open));
           ui.infoBtn.classList.toggle('on', open);
@@ -320,16 +335,32 @@ export function initFlower(cfg) {
 
      const toggleSettings = (force) => {
           const open = force !== undefined ? force : !ui.settingsPanel.classList.contains('open');
-          if (open && ui.infoPanel.classList.contains('open')) toggleInfo(false);
+          if (open) {
+               if (ui.infoPanel.classList.contains('open')) toggleInfo(false);
+               toggleExport(false);
+          }
           ui.settingsPanel.classList.toggle('open', open);
           ui.settingsBtn.setAttribute('aria-expanded', String(open));
           ui.settingsBtn.classList.toggle('on', open);
+     };
+
+     const toggleExport = (force) => {
+          const open = force !== undefined ? force : !ui.exportPanel.classList.contains('open');
+          if (open) {
+               if (ui.infoPanel.classList.contains('open')) toggleInfo(false);
+               if (ui.settingsPanel.classList.contains('open')) toggleSettings(false);
+          }
+          ui.exportPanel.classList.toggle('open', open);
+          ui.exportBtn.setAttribute('aria-expanded', String(open));
+          ui.exportBtn.classList.toggle('on', open);
      };
 
      ui.infoBtn.addEventListener('click', () => toggleInfo());
      ui.closeInfoBtn.addEventListener('click', () => toggleInfo(false));
      ui.settingsBtn.addEventListener('click', () => toggleSettings());
      ui.closeSetBtn.addEventListener('click', () => toggleSettings(false));
+     ui.exportBtn.addEventListener('click', () => toggleExport());
+     ui.closeExportBtn.addEventListener('click', () => toggleExport(false));
      ui.fullBtn.addEventListener('click', toggleFullscreen);
 
      Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
@@ -400,6 +431,89 @@ export function initFlower(cfg) {
           });
      });
 
+     let exportMode = 'theme';
+     let activeRec = null;
+     const mimeSupported = getSupportedVideoMime();
+     if (!mimeSupported) {
+          ui.recordWebmBtn.disabled = true;
+          ui.recordWebmBtn.textContent = 'WebM Unsupported';
+          ui.exportStatus.textContent = 'WebM MediaRecorder is unavailable in this browser; high-resolution and transparent PNG exports are ready.';
+     }
+
+     Object.keys(ui.eModeBtns).forEach(k => {
+          ui.eModeBtns[k].addEventListener('click', () => {
+               exportMode = k;
+               Object.keys(ui.eModeBtns).forEach(m => ui.eModeBtns[m].classList.toggle('active', m === k));
+          });
+     });
+
+     let clearConfirmTimer = null;
+     ui.backupExportBtn.addEventListener('click', () => {
+          const data = exportAllUserData();
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `nocturne-herbarium-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          notify('Exported configuration backup');
+     });
+
+     ui.backupImportBtn.addEventListener('click', () => ui.backupFileInput.click());
+     ui.backupFileInput.addEventListener('change', async () => {
+          const f = ui.backupFileInput.files && ui.backupFileInput.files[0];
+          ui.backupFileInput.value = '';
+          if (!f) return;
+          try {
+               const txt = await f.text();
+               const res = importAllUserData(txt);
+               if (!res.ok) {
+                    notify(res.error || 'Import failed');
+                    return;
+               }
+               Object.assign(prefs, loadPrefs());
+               setQuality(prefs.quality);
+               sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
+               notify(`Restored ${res.counts.favorites} favorites, ${res.counts.customFlowers} flowers, ${res.counts.savedGardens} gardens`);
+          } catch (_) {
+               notify('Could not read JSON backup file');
+          }
+     });
+
+     ui.resetPrefsBtn.addEventListener('click', () => {
+          const resetP = resetUserPreferences();
+          Object.assign(prefs, resetP);
+          setQuality(prefs.quality);
+          ui.windRange.value = String(Math.round(prefs.windStrength * 100));
+          ui.atmoRange.value = String(Math.round(prefs.atmoDensity * 100));
+          ui.glowRange.value = String(Math.round(prefs.glowIntensity * 100));
+          ui.speedRange.value = String(Math.round(prefs.bloomSpeed * 100));
+          ui.ambVolRange.value = String(Math.round(prefs.ambientVol * 100));
+          ui.chmVolRange.value = String(Math.round(prefs.chimeVol * 100));
+          notify('Preferences reset to defaults');
+     });
+
+     ui.clearDataBtn.addEventListener('click', () => {
+          if (ui.clearDataBtn.dataset.confirm !== '1') {
+               ui.clearDataBtn.dataset.confirm = '1';
+               ui.clearDataBtn.textContent = 'Confirm?';
+               clearTimeout(clearConfirmTimer);
+               clearConfirmTimer = setTimeout(() => {
+                    ui.clearDataBtn.dataset.confirm = '';
+                    ui.clearDataBtn.textContent = 'Clear';
+               }, 3000);
+               return;
+          }
+          clearTimeout(clearConfirmTimer);
+          ui.clearDataBtn.dataset.confirm = '';
+          ui.clearDataBtn.textContent = 'Clear';
+          deleteAllLocalData();
+          notify('Deleted all saved Nocturne data');
+     });
+
      ui.snapBtn.addEventListener('click', () => {
           try {
                const a = document.createElement('a');
@@ -428,7 +542,7 @@ export function initFlower(cfg) {
           else if (e.key === 'i' || e.key === 'I') toggleInfo();
           else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
           else if (e.key === 'b' || e.key === 'B') { if (ui.actionBtn) ui.actionBtn.click(); }
-          else if (e.key === 'Escape') { toggleSettings(false); toggleInfo(false); }
+          else if (e.key === 'Escape') { toggleSettings(false); toggleInfo(false); toggleExport(false); }
           else if (e.key === 'ArrowLeft') { camCtrl.nudgeYaw(-0.14); e.preventDefault(); }
           else if (e.key === 'ArrowRight') { camCtrl.nudgeYaw(0.14); e.preventDefault(); }
           else if (e.key === 'ArrowUp') { camCtrl.nudgePitch(-0.12); e.preventDefault(); }
@@ -522,52 +636,41 @@ export function initFlower(cfg) {
           if (U.uCustom) gl.uniform4f(U.uCustom, cu[0], cu[1], cu[2], cu[3]);
      }
 
-     function frameLoop(now) {
-          if (contextLost || document.hidden) return;
-          const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-          last = now;
-
-          const { t, bloom, pulse } = bloomCtrl.step(dt * (prefs.bloomSpeed ?? 1.0));
+     function renderScene({ transparent = false } = {}) {
           const st = bloomCtrl.getState();
-          const { zoom, windSpeed } = camCtrl.step(dt);
-          sound.updateWind(windSpeed * (prefs.windStrength ?? 1.0));
-
-          if (!st.scrubbing) ui.bloomRange.value = Math.round(bloom * 1000);
-          ui.stageLabel.textContent = `${Math.round(bloom * 100)}%`;
-          ui.statusText.textContent = cfg.statusFor
-               ? cfg.statusFor(bloom, currentPalette, dynamicState)
-               : (bloom < 0.05 ? `${currentPalette.name} · Bud`
-                    : bloom < 0.45 ? `${currentPalette.name} · Unfurling`
-                         : bloom < 0.98 ? `${currentPalette.name} · Blooming`
-                              : `${currentPalette.name} · Full Bloom`);
-
+          const t = st.t;
+          const bloom = st.bloom;
+          const pulse = st.pulse;
           const motionVal = reducedMotion ? 0.08 : 1.0;
           const windMul = prefs.windStrength ?? 1.0;
           const track = cfg.trackMouse || 0;
           const ay = Math.sin(t * 0.23) * 0.10 * motionVal * windMul + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
           const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal * windMul + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
           const R = rotationMatrix(ay, ax);
-          const asp = cv.width / cv.height;
+          const asp = cv.width / Math.max(1, cv.height);
           const qSpec = perfMgr.getSpec();
           const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
           const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qSpec.ptsScale) * 0.35);
           const hairVal = 1.0 + 0.45 * motionVal * windMul * Math.sin(t * 0.55);
 
-          if (cfg.onFrame && !st.paused) {
-               cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
-          }
-
           const theme = THEMES[themeIdx];
-          const inkVal = theme.ink;
+          const inkVal = transparent ? 0.0 : theme.ink;
           let drawCalls = 0;
+
           gl.depthMask(true);
-          gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1);
+          gl.colorMask(true, true, true, true);
+          if (transparent) {
+               gl.clearColor(0, 0, 0, 0);
+          } else {
+               gl.clearColor(theme.bg[0], theme.bg[1], theme.bg[2], 1.0);
+          }
           gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          if (!transparent) gl.colorMask(true, true, true, false);
           gl.enable(gl.DEPTH_TEST);
           gl.depthFunc(gl.LEQUAL);
 
           gl.useProgram(progPts.p);
-          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
+          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           gl.uniform1f(progPts.U.uAlpha, 1.0);
@@ -579,9 +682,9 @@ export function initFlower(cfg) {
           }
 
           gl.useProgram(progLine.p);
-          setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
+          setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
           gl.enable(gl.BLEND);
-          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.depthMask(false);
           if (B.conn.n > 0) {
                const baseConn = cfg.connAlpha !== undefined ? cfg.connAlpha : (0.07 + 0.14 * smooth(0.15, 0.9, bloom));
@@ -617,8 +720,8 @@ export function initFlower(cfg) {
           }
 
           gl.useProgram(progPts.p);
-          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse);
-          gl.blendFunc(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
+          gl.blendFuncSeparate(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           if (B.pollen.n > 0) {
                gl.uniform1f(progPts.U.uAlpha, inkVal > 0.5 ? 0.72 : 0.85);
                gl.uniform1f(progPts.U.uBias, 0.006);
@@ -633,6 +736,43 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.POINTS, 0, atmoBufs.fire.n);
                drawCalls++;
           }
+          gl.colorMask(true, true, true, true);
+          return drawCalls;
+     }
+
+     function frameLoop(now) {
+          if (contextLost || document.hidden) return;
+          const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+          last = now;
+
+          const { t, bloom } = bloomCtrl.step(dt * (prefs.bloomSpeed ?? 1.0));
+          const st = bloomCtrl.getState();
+          const { zoom, windSpeed } = camCtrl.step(dt);
+          currentZoom = zoom;
+          sound.updateWind(windSpeed * (prefs.windStrength ?? 1.0));
+
+          if (!st.scrubbing) ui.bloomRange.value = Math.round(bloom * 1000);
+          ui.stageLabel.textContent = `${Math.round(bloom * 100)}%`;
+          ui.statusText.textContent = cfg.statusFor
+               ? cfg.statusFor(bloom, currentPalette, dynamicState)
+               : (bloom < 0.05 ? `${currentPalette.name} · Bud`
+                    : bloom < 0.45 ? `${currentPalette.name} · Unfurling`
+                         : bloom < 0.98 ? `${currentPalette.name} · Blooming`
+                              : `${currentPalette.name} · Full Bloom`);
+
+          if (cfg.onFrame && !st.paused) {
+               const motionVal = reducedMotion ? 0.08 : 1.0;
+               const windMul = prefs.windStrength ?? 1.0;
+               const track = cfg.trackMouse || 0;
+               const ay = Math.sin(t * 0.23) * 0.10 * motionVal * windMul + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
+               const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal * windMul + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
+               const R = rotationMatrix(ay, ax);
+               const asp = cv.width / Math.max(1, cv.height);
+               const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
+               cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom: currentZoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
+          }
+
+          const drawCalls = renderScene({ transparent: false });
 
           const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden });
           if (winDone && prefs.perfOpen && B) {
@@ -645,6 +785,92 @@ export function initFlower(cfg) {
           rafId = requestAnimationFrame(frameLoop);
      }
 
+     function setCustomViewportSize(width, height) {
+          customViewport = { width, height };
+          resize();
+     }
+
+     function renderForExport({ width, height, transparent = false }) {
+          customViewport = { width, height };
+          resize();
+          renderScene({ transparent });
+          gl.finish();
+     }
+
+     function restoreCanvasSize() {
+          customViewport = null;
+          resize();
+          if (!contextLost) renderScene({ transparent: false });
+     }
+
+     function getMaxRenderSize() {
+          if (!gl) return 2048;
+          const rb = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
+          const vd = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096, 4096];
+          return Math.max(512, Math.min(4096, rb, vd[0], vd[1]));
+     }
+
+     const engineApi = {
+          destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme,
+          rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
+          getCanvas: () => cv
+     };
+
+     ui.exportPngBtn.addEventListener('click', async () => {
+          ui.exportPngBtn.disabled = true;
+          ui.exportStatus.textContent = 'Rendering high-resolution PNG...';
+          try {
+               const res = await exportPngSnapshot({
+                    engine: engineApi,
+                    presetId: ui.eResSelect.value,
+                    transparent: exportMode === 'transparent',
+                    greetingCard: exportMode === 'card',
+                    cardTitle: cfg.title,
+                    cardSub: cfg.latin || '',
+                    cardMessage: ui.eCardInput.value.trim(),
+                    filenameBase: `${cfg.slug}-${currentPalette.name}`
+               });
+               ui.exportStatus.textContent = `Saved ${res.w}×${res.h} PNG${res.clamped ? ' (clamped to GPU max)' : ''}.`;
+               notify(`Exported ${res.w}×${res.h} PNG`);
+          } catch (_) {
+               ui.exportStatus.textContent = 'PNG export failed on this device resolution.';
+               notify('PNG export failed');
+          } finally {
+               ui.exportPngBtn.disabled = false;
+          }
+     });
+
+     ui.recordWebmBtn.addEventListener('click', () => {
+          if (activeRec) {
+               activeRec.cancel();
+               activeRec = null;
+               ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+               ui.exportStatus.textContent = 'Recording stopped early.';
+               return;
+          }
+          ui.recordWebmBtn.textContent = 'Stop Recording';
+          activeRec = startWebmRecording({
+               engine: engineApi,
+               durationMs: 6500,
+               filenameBase: `${cfg.slug}-${currentPalette.name}`,
+               onProgress: pct => {
+                    ui.exportStatus.textContent = `Recording WebM loop... ${pct}%`;
+               },
+               onComplete: info => {
+                    activeRec = null;
+                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+                    ui.exportStatus.textContent = `Saved WebM (${info.w}×${info.h}).`;
+                    notify(`Exported ${info.w}×${info.h} WebM`);
+               },
+               onError: err => {
+                    activeRec = null;
+                    ui.recordWebmBtn.textContent = 'Record WebM (6.5s)';
+                    ui.exportStatus.textContent = err.message || 'WebM recording unavailable.';
+                    notify('WebM recording unavailable');
+               }
+          });
+     });
+
      rafId = requestAnimationFrame(frameLoop);
-     return { destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme };
+     return engineApi;
 }

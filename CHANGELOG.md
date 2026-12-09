@@ -2,6 +2,15 @@
 
 All notable engineering and experience changes to **Nocturne Herbarium** are documented in this file.
 
+## [2.0.0-alpha.4] — Phase 4: Personal Garden, Custom Flower Studio, Ambient Mode & Export Studio
+
+### Added
+- **My Botanical Garden ([`Garden.html`](Garden.html), [`src/garden/composer.js`](src/garden/composer.js)):** Multi-specimen 3D sanctuary planting up to 8 botanical or user-created custom flowers simultaneously with adaptive per-specimen vertex scaling, XYZ placement/rotation/scale controls, 7 sanctuary themes (*Moonlit Garden*, *Enchanted Forest*, *Midnight Rose Garden*, *Celestial Meadow*, *Spring Sanctuary*, *Rainy Botanical Garden*, *Romantic Garden*), local persistence (`nh_gardens_v1`), and `#v=2&gd=...` fragment link sharing.
+- **Custom Flower Studio ([`Designer.html`](Designer.html), [`src/designer/generator.js`](src/designer/generator.js)):** Live parametric botanical studio adjusting petal count, layers, length, width, arc curvature (`phi0`, `a1`, `a2`), twist, radial/spiral/golden-angle (`137.508°`) phyllotaxis, Fourier ruffle harmonics, stem height, leaves, density, colors, and live physics with `140ms` debounced rebuilds, live mathematical formula readouts, bounded JSON import/export, `#v=2&cf=...` URL sharing, and direct transfer into Bouquets and Gardens.
+- **Browser Ambient Display Mode ([`Ambient.html`](Ambient.html)):** Distraction-free fullscreen exhibition mode across 6 twilight/rainfall themes with rotating 17-species collection, Single Specimen, Garden Sanctuary, or Bouquet views, auto-orbit, configurable dwell timer, auto-hiding UI controls, keyboard/touch wake & exit, and transparent disclosure distinguishing browser tabs from OS desktop wallpapers.
+- **Export Studio ([`src/export/mediaExporter.js`](src/export/mediaExporter.js)):** High-resolution PNG presets (`1080×1920`, `1920×1080`, `2560×1440`, `3840×2160`, `1080×1080`) clamped safely to GPU max renderbuffer dimensions, **Transparent PNG** alpha export pass, framed Greeting Card PNG rendering, native `MediaRecorder` WebM loop recording where supported (with clear fallback notices), and automatic viewport restoration afterwards.
+- **Unified Personal Data Backup ([`src/storage/collections.js`](src/storage/collections.js)):** Schema-validated `nocturne-herbarium-backup` JSON bundle export/import, preference reset, and double-tap-confirmed local data wipe inside Settings.
+
 ## [2.0.0-alpha.3] — Phase 3: Botanical Lore, Bouquet Studio v2, Digital Gifting & Enhanced Tour
 
 ### Added

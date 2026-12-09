@@ -638,6 +638,8 @@
           import { BOUQUET_SPECIES as SPECIES } from './src/species/registry.js';
           import { VARIANTS, MOODS as PALETTES, composeBouquetScene } from './src/bouquet/composer.js';
           import { ARRANGEMENT_OPTIONS, OCCASION_PRESETS, loadSavedBouquets, saveBouquetEntry, deleteSavedBouquet } from './src/bouquet/presets.js';
+          import { loadCustomFlowers } from './src/storage/collections.js';
+          import { decodeCustomFlowerShare } from './src/designer/generator.js';
           import { sanitizeNote, sanitizeText, MAX_NAME_LENGTH, encodeBouquetShare, decodeBouquetShare } from './src/storage/share.js';
 
           let stems = [];
@@ -805,12 +807,15 @@
           }
 
           function renderInspector() {
+               const inspTitle = document.getElementById('inspTitle');
                const st = stems[selectedIdx];
                if (!st) {
                     stemInspector.classList.remove('open');
                     return;
                }
-               const sp = SPECIES.find(s => s.id === st.id);
+               const sp = st.id === 'custom' && st.customParams
+                    ? { name: st.customParams.name }
+                    : SPECIES.find(s => s.id === st.id);
                inspTitle.textContent = `${sp ? sp.name : st.id} (${VARIANTS[st.c || 0].name})`;
                inspScale.value = String(Math.round((st.scale || 1.0) * 100));
                inspRot.value = String(Math.round(st.rot || 0));
@@ -860,9 +865,37 @@
                     speciesGrid.appendChild(btn);
                }
 
+               // Saved Custom Flowers quick-add pills when available
+               const savedCustom = loadCustomFlowers();
+               savedCustom.forEach(cf => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'sp-btn';
+                    const left = document.createElement('span');
+                    left.className = 'sp-left';
+                    const dot = document.createElement('span');
+                    dot.className = 'sp-dot';
+                    dot.style.background = cf.colB;
+                    const label = document.createElement('span');
+                    label.textContent = `★ ${cf.name}`;
+                    left.append(dot, label);
+                    btn.appendChild(left);
+                    btn.addEventListener('click', () => {
+                         if (stems.length >= 5) { renderPicker(true); return; }
+                         pushUndo();
+                         stems.push({ id: 'custom', customParams: cf, c: 0, scale: 1.0, rot: 0 });
+                         selectedIdx = stems.length - 1;
+                         renderPicker(false);
+                    });
+                    speciesGrid.appendChild(btn);
+               });
+
                stemChips.textContent = '';
                stems.forEach((st, idx) => {
-                    const sp = SPECIES.find(s => s.id === st.id);
+                    const isCustom = st.id === 'custom' && st.customParams;
+                    const sp = isCustom
+                         ? { id: 'custom', name: st.customParams.name, col: st.customParams.colB }
+                         : SPECIES.find(s => s.id === st.id);
                     if (!sp) return;
                     const chip = document.createElement('span');
                     chip.className = 'stem-chip' + (idx === selectedIdx ? ' selected-chip' : '');
@@ -1062,6 +1095,20 @@
           let initialMoodKey = 'natural';
           let openAsEnvelope = false;
           function loadFromUrl() {
+               const customIncoming = decodeCustomFlowerShare(location.hash);
+               if (customIncoming.ok && customIncoming.params) {
+                    stems = [
+                         { id: 'custom', customParams: customIncoming.params, c: 0, scale: 1.05, rot: 0 },
+                         { id: 'rose', c: 1, scale: 0.92, rot: -10 },
+                         { id: 'lily', c: 1, scale: 0.92, rot: 10 }
+                    ];
+                    hasCreated = true;
+                    activeSignature = currentSig();
+                    composerEl.classList.remove('centered');
+                    compTitle.textContent = 'Edit Bouquet';
+                    hideComposerBtn.style.display = 'inline-flex';
+                    return true;
+               }
                const decoded = decodeShareParams(location.hash, location.search);
                if (decoded.warnings.length && privacyHint) {
                     privacyHint.textContent = decoded.warnings[0];

@@ -6,6 +6,7 @@ import { TAU, rand, rnd, smooth, mix3, norm, makeBufBuilder } from '../math/prng
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb } from '../particles/atmosphere.js';
 import { BOUQUET_SPECIES } from '../species/registry.js';
+import { addCustomFlowerGeometry } from '../designer/generator.js';
 
 export const VARIANTS = [
      { name: 'Default', dot: null, remap: c => c },
@@ -26,7 +27,9 @@ export function tintColor(col, mood) {
      return mix3(col, mood.tint, mood.mix);
 }
 
-export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, center, axis, scale, dly, mood) {
+export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, center, axis, scale, dly, mood, densityScale = 1.0) {
+     const ds = Math.max(0.18, Math.min(1.0, Number(densityScale) || 1.0));
+     const nScale = n => Math.max(12, Math.round(n * ds));
      const fr = frame(center, axis);
      const C = (VARIANTS[colorIdx || 0] || VARIANTS[0]).remap(sp.cols);
      const colTint = c => tintColor(c, mood);
@@ -55,7 +58,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const o0 = { ...o2, L: L2 * 0.8, W: W2 * 0.65, phi0: 0.36, a1: -0.74, a2: 0, k: -0.5, ruf: 0.01 };
                const o1 = { ...o2, L: L2 * 0.92, W: W2 * 0.86, phi0: (o0.phi0 + o2.phi0) * 0.5, a1: 0.15, a2: 0.4, k: -0.1 };
                const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
-               const ptsPer = Math.round(24000 / nPet);
+               const ptsPer = nScale(Math.round(24000 / nPet));
                for (let k = 0; k < ptsPer; k++) {
                     const u = Math.pow(rand(), 0.85), v = rnd(-1, 1);
                     const c1 = mix3(C.a, C.b, smooth(0.15, 0.75, u));
@@ -82,7 +85,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const o0 = { ...o2, L: L2 * 0.72, W: W2 * 0.64, phi0: 0.16, a1: -0.45, a2: 0, k: -0.65 };
                const o1 = { ...o2, L: L2 * 0.88, phi0: (o0.phi0 + o2.phi0) * 0.5, a1: 0, a2: o2.a2 * 0.4, k: -0.4 };
                const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
-               for (let k = 0; k < 950; k++) {
+               for (let k = 0; k < nScale(950); k++) {
                     const u = rand(), v = rnd(-1, 1);
                     const c1 = mix3(mix3(C.a, C.b, frac), C.c, smooth(0.75, 1.0, u)).map(x => x * rnd(0.72, 1.15));
                     putPt(fr.pt(S0.pos(u, v)), fr.pt(S1.pos(u, v)), fr.pt(S2.pos(u, v)), bud, c1, u, dly + (1 - frac) * 0.22);
@@ -95,7 +98,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const o0 = { ...o2, L: 0.5 * scale, phi0: 0.28, a1: -0.58, a2: 0, k: -0.45, ruf: 0.02 };
                const o1 = { ...o2, L: 0.65 * scale, phi0: 0.7, a1: 0.4, a2: 0.6, k: 0 };
                const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
-               for (let k = 0; k < 2400; k++) {
+               for (let k = 0; k < nScale(2400); k++) {
                     const u = rand(), v = rnd(-1, 1);
                     const c1 = mix3(C.a, C.b, u).map(x => x * rnd(0.7, 1.15));
                     putPt(fr.pt(S0.pos(u, v)), fr.pt(S1.pos(u, v)), fr.pt(S2.pos(u, v)), bud, c1, u);
@@ -119,7 +122,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const o0 = { ...o2, L: L2 * 0.72, phi0: 0.26, a1: -0.56, k: -0.5 };
                const o1 = { ...o2, L: L2 * 0.88, phi0: 0.85, a1: -0.1, k: -0.2 };
                const S0 = petalSurface(o0), S1 = petalSurface(o1), S2 = petalSurface(o2);
-               const pts = Math.round(22000 / nP);
+               const pts = nScale(Math.round(22000 / nP));
                for (let k = 0; k < pts; k++) {
                     const u = rand(), v = rnd(-1, 1);
                     const c1 = mix3(C.b, C.c, u).map(x => x * rnd(0.72, 1.15));
@@ -127,14 +130,14 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                }
           }
           if (sp.id === 'sunflower') {
-               for (let k = 0; k < 4200; k++) {
+               for (let k = 0; k < nScale(4200); k++) {
                     const rr = Math.sqrt(rand()) * 0.28 * scale, th = rnd(0, TAU);
                     const p2 = fr.pt([rr * Math.cos(th), rr * Math.sin(th), 0.05 * scale]);
                     putPt(fr.pt([0, 0, 0]), p2, p2, bud, C.a, 0.5);
                }
           }
      } else if (sp.id === 'morning') {
-          for (let i = 0; i < 20000; i++) {
+          for (let i = 0; i < nScale(20000); i++) {
                const u = Math.pow(rand(), 0.78), th = rnd(0, TAU);
                const r0 = (0.02 + 0.10 * Math.sin(Math.PI * u)) * scale, tw0 = 3.2 * u;
                const r2 = (0.04 + 0.12 * u + 0.42 * Math.pow(u, 2.3)) * scale;
@@ -150,7 +153,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const o2 = { L: 0.68 * scale, W: 0.16 * scale, az, r0: 0.03, phi0: 1.48, a1: 0.2, a2: 0.2, tw: 0, bend: 0, k: 0.1, ruf: 0.05, fr: 12, ph: i };
                const o0 = { ...o2, L: 0.5 * scale, phi0: 0.38, a1: -0.78, k: -0.45 };
                const S0 = petalSurface(o0), S2 = petalSurface(o2);
-               for (let k = 0; k < 1400; k++) {
+               for (let k = 0; k < nScale(1400); k++) {
                     const u = rand(), v = rnd(-1, 1);
                     putPt(fr.pt(S0.pos(u, v)), fr.pt(S2.pos(u, v)), fr.pt(S2.pos(u, v)), bud, C.a, u);
                }
@@ -176,7 +179,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                for (let p = 0; p < 4; p++) {
                     const az = (p / 4) * TAU;
                     const S2 = petalSurface({ L: 0.14 * scale, W: 0.11 * scale, az, r0: 0.02, phi0: 1.32, a1: 0.15, a2: 0.05, tw: 0, bend: 0, k: -0.2, ruf: 0.02, fr: 10, ph: p });
-                    for (let k = 0; k < 220; k++) {
+                    for (let k = 0; k < nScale(220); k++) {
                          const u = rand(), v = rnd(-1, 1);
                          const pt2 = ff.pt(S2.pos(u, v));
                          putPt(center, pt2, pt2, bud, cFl.map(x => x * rnd(0.8, 1.15)), u, dly + (i / 26) * 0.2);
@@ -189,7 +192,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const t = b / (nB - 1);
                const pt = [center[0] + Math.sin(b * 2.1) * 0.09 * scale, center[1] - t * 0.95 * scale, center[2] + Math.cos(b * 2.1) * 0.09 * scale];
                const cFl = mix3(C.a, C.c, t);
-               for (let k = 0; k < 1200; k++) {
+               for (let k = 0; k < nScale(1200); k++) {
                     const u = rand(), th = rnd(0, TAU), r = 0.11 * (1 - t * 0.45) * scale * Math.sin(Math.PI * u);
                     const p2 = [pt[0] + Math.cos(th) * r, pt[1] - u * 0.20 * scale, pt[2] + Math.sin(th) * r];
                     const p0 = [pt[0] + Math.cos(th) * r * 0.35, pt[1] - u * 0.12 * scale, pt[2] + Math.sin(th) * r * 0.35];
@@ -201,14 +204,14 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const bf = frame(center, norm([b * 0.25 - 0.3, 0.9, 0.3]));
                const S2 = petalSurface({ L: 0.68 * scale, W: 0.09 * scale, az: 0, r0: 0.01, phi0: 0.08, a1: 0.15, a2: 0.1, tw: 0, bend: 0, k: -0.4, ruf: 0.02, fr: 10, ph: b });
                const cFl = b === 1 ? C.c : C.b;
-               for (let k = 0; k < 4200; k++) {
+               for (let k = 0; k < nScale(4200); k++) {
                     const u = rand(), v = rnd(-1, 1);
                     putPt(center, bf.pt(S2.pos(u, v)), bf.pt(S2.pos(u, v)), C.a, cFl.map(x => x * rnd(0.75, 1.15)), u, dly + b * 0.07);
                }
           }
      } else if (sp.id === 'flytrap') {
           for (let side = -1; side <= 1; side += 2) {
-               for (let k = 0; k < 8500; k++) {
+               for (let k = 0; k < nScale(8500); k++) {
                     const u = rand(), v = rand();
                     const th = side * 1.1 * v, w = 0.32 * scale * Math.sin(Math.PI * u);
                     const p2 = fr.pt([(u - 0.5) * 0.72 * scale, Math.sin(th) * w * v, Math.cos(th) * w * v]);
@@ -222,7 +225,7 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
                const t = p / 15;
                const pt = fr.pt([0, (t - 0.2) * 0.9 * scale, Math.sin(t * 1.4) * 0.25 * scale]);
                for (let side = -1; side <= 1; side += 2) {
-                    for (let k = 0; k < 480; k++) {
+                    for (let k = 0; k < nScale(480); k++) {
                          const u = rand(), len = 0.38 * scale * (1 - t * 0.6);
                          const p2 = [pt[0] + side * u * len, pt[1] + rnd(-0.02, 0.02), pt[2] + u * 0.06];
                          const p0 = [center[0], center[1] + t * 0.12, center[2]];
@@ -256,11 +259,13 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
      }
 
      const picks = stems.map(st => ({
-          sp: BOUQUET_SPECIES.find(s => s.id === st.id),
+          sp: st.id === 'custom' && st.customParams ? { id: 'custom', name: st.customParams.name } : BOUQUET_SPECIES.find(s => s.id === st.id),
+          customParams: st.id === 'custom' ? st.customParams : null,
           cIdx: st.c || 0,
           scaleMod: Number.isFinite(st.scale) ? Math.max(0.75, Math.min(1.3, st.scale)) : 1.0,
           rotRad: (Number.isFinite(st.rot) ? Math.max(-45, Math.min(45, st.rot)) : 0) * Math.PI / 180
      })).filter(x => x.sp);
+     const densityScale = picks.length > 3 ? Math.max(0.55, 3.4 / picks.length) : 1.0;
      const n = picks.length || 1;
      const root = [0.0, -2.05, -0.15];
 
@@ -337,7 +342,11 @@ export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
                const ctrl = [pos[0] * 0.45, -1.0, pos[2] * 0.4 - 0.1];
                addStemCurve(PTS, surfSamples, pos, pos, pos, ctrl, ctrl, ctrl, root, 0.028, 2800, [0.18, 0.40, 0.14], 0.0);
           }
-          addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, item.sp, item.cIdx, pos, ax, finalScale, dly, mood);
+          if (item.sp.id === 'custom' && item.customParams) {
+               addCustomFlowerGeometry(PTS, HAIR, surfSamples, POLLEN, item.customParams, pos, ax, finalScale, dly, mood, densityScale * 0.72);
+          } else {
+               addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, item.sp, item.cIdx, pos, ax, finalScale, dly, mood, densityScale);
+          }
      });
 
      for (let l = 0; l < 6; l++) {

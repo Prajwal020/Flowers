@@ -140,16 +140,18 @@ export function buildHUD(cfg, palettes, prefs) {
 
      const infoBtn = makeBtn('infoBtn', 'Info', 'Botanical notes & math card (I)');
      infoBtn.setAttribute('aria-expanded', 'false');
-     const settingsBtn = makeBtn('settingsBtn', '⚙', 'Graphics, atmosphere, and audio settings');
+     const settingsBtn = makeBtn('settingsBtn', '⚙', 'Graphics, atmosphere, audio & data settings');
      settingsBtn.setAttribute('aria-expanded', 'false');
-     const snapBtn = makeBtn('snapBtn', 'Save', 'Save PNG snapshot (S)');
+     const snapBtn = makeBtn('snapBtn', 'Save', 'Quick PNG snapshot (S)');
+     const exportBtn = makeBtn('exportBtn', 'Export', 'Open Export Studio (Wallpaper, Transparent PNG, Card, WebM)');
+     exportBtn.setAttribute('aria-expanded', 'false');
 
      const sep = () => mkEl('div', 'sep');
      dock.append(rebloomBtn, pauseBtn, speedBtn);
      if (actionBtn) dock.append(actionBtn);
      dock.append(sep(), scrubber, sep(), palDiv, sep(), atmoBtn, themeBtn, soundBtn, infoBtn);
      if (favBtn) dock.append(favBtn);
-     dock.append(settingsBtn, snapBtn);
+     dock.append(settingsBtn, snapBtn, exportBtn);
 
      // Settings popover
      const settingsPanel = mkEl('div', 'settings-panel');
@@ -208,11 +210,80 @@ export function buildHUD(cfg, palettes, prefs) {
      const motionBadge = mkEl('span', 'sub', 'System');
      motionRow.append(motionBadge);
 
+     const backupRow = mkEl('div', 'setting-row');
+     backupRow.append(mkEl('span', '', 'Local Data'));
+     const backupSeg = mkEl('div', 'seg-group');
+     const backupExportBtn = makeBtn('backupExportBtn', 'Export JSON', 'Download preferences & collections backup', 'seg-btn');
+     const backupImportBtn = makeBtn('backupImportBtn', 'Import JSON', 'Restore preferences & collections JSON', 'seg-btn');
+     const resetPrefsBtn = makeBtn('resetPrefsBtn', 'Reset', 'Reset visual/audio preferences', 'seg-btn');
+     const clearDataBtn = makeBtn('clearDataBtn', 'Clear', 'Delete all saved local Nocturne data', 'seg-btn danger');
+     const backupFileInput = mkEl('input');
+     backupFileInput.type = 'file';
+     backupFileInput.accept = 'application/json,.json';
+     backupFileInput.hidden = true;
+     backupSeg.append(backupExportBtn, backupImportBtn, resetPrefsBtn, clearDataBtn, backupFileInput);
+     backupRow.append(backupSeg);
+
      settingsPanel.append(
           sHead, qualRow, presetRow, perfRow,
           windCtrl.row, atmoCtrl.row, glowCtrl.row, spdCtrl.row,
-          ambCtrl.row, chmCtrl.row, motionRow
+          ambCtrl.row, chmCtrl.row, motionRow, mkEl('div', 'panel-divider'), backupRow
      );
+
+     // Export Studio Dialog
+     const exportPanel = mkEl('div', 'export-panel');
+     exportPanel.id = 'exportPanel';
+     exportPanel.setAttribute('role', 'dialog');
+     exportPanel.setAttribute('aria-label', 'High-resolution image and WebM video export studio');
+
+     const eHead = mkEl('div', 'settings-head');
+     eHead.append(mkEl('span', '', 'Export Studio'));
+     const closeExportBtn = makeBtn('closeExportBtn', '✕', 'Close export studio', 'seg-btn');
+     eHead.append(closeExportBtn);
+
+     const eResSelect = mkEl('select', 'panel-select');
+     eResSelect.id = 'exportResSelect';
+     eResSelect.setAttribute('aria-label', 'Export resolution preset');
+     for (const [val, label] of [
+          ['viewport', 'Current View (Crisp PNG)'],
+          ['portrait', 'Portrait Wallpaper (1080×1920)'],
+          ['fhd', 'Full HD Landscape (1920×1080)'],
+          ['qhd', 'QHD Desktop (2560×1440)'],
+          ['uhd', '4K UHD (3840×2160)'],
+          ['square', 'Square Social (1080×1080)']
+     ]) {
+          const opt = mkEl('option', '', label);
+          opt.value = val;
+          eResSelect.appendChild(opt);
+     }
+
+     const eModeRow = mkEl('div', 'setting-row');
+     eModeRow.append(mkEl('span', '', 'PNG Style'));
+     const eModeSeg = mkEl('div', 'seg-group');
+     const eModeBtns = {};
+     for (const [mKey, mLabel] of [['theme', 'Theme'], ['transparent', 'Transparent'], ['card', 'Greeting Card']]) {
+          const b = mkEl('button', 'seg-btn' + (mKey === 'theme' ? ' active' : ''), mLabel);
+          b.type = 'button';
+          b.dataset.em = mKey;
+          eModeBtns[mKey] = b;
+          eModeSeg.appendChild(b);
+     }
+     eModeRow.append(eModeSeg);
+
+     const eCardInput = mkEl('input', 'panel-input');
+     eCardInput.type = 'text';
+     eCardInput.id = 'exportCardCaption';
+     eCardInput.maxLength = 88;
+     eCardInput.placeholder = 'Optional greeting card caption...';
+     eCardInput.setAttribute('aria-label', 'Greeting card caption');
+
+     const eActions = mkEl('div', 'export-actions');
+     const exportPngBtn = makeBtn('exportPngBtn', 'Download PNG', 'Render and save PNG at chosen resolution', 'btn primary');
+     const recordWebmBtn = makeBtn('recordWebmBtn', 'Record WebM (6.5s)', 'Capture blooming loop as WebM video', 'btn');
+     eActions.append(exportPngBtn, recordWebmBtn);
+
+     const exportStatus = mkEl('div', 'export-status', 'High-resolution exports clamp automatically to GPU max renderbuffer dimensions and restore viewport state afterwards.');
+     exportPanel.append(eHead, eResSelect, eModeRow, eCardInput, eActions, exportStatus);
 
      // Botanical & Mathematical Info Drawer
      const infoPanel = mkEl('div', 'info-panel');
@@ -251,7 +322,7 @@ export function buildHUD(cfg, palettes, prefs) {
      const perfOverlay = mkEl('div', 'perf-overlay' + (prefs.perfOpen ? ' open' : ''));
      perfOverlay.setAttribute('aria-hidden', 'true');
 
-     hud.append(announcer, toast, topLeft, hint, settingsPanel, infoPanel, perfOverlay, dock);
+     hud.append(announcer, toast, topLeft, hint, settingsPanel, exportPanel, infoPanel, perfOverlay, dock);
      document.body.appendChild(hud);
 
      return {
@@ -260,6 +331,9 @@ export function buildHUD(cfg, palettes, prefs) {
           favBtn, infoBtn, closeInfoBtn, infoPanel, iBody,
           settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, presetBtns, perfToggleBtn,
           windRange: windCtrl.input, atmoRange: atmoCtrl.input, glowRange: glowCtrl.input, speedRange: spdCtrl.input,
-          ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, snapBtn
+          ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, snapBtn,
+          exportBtn, exportPanel, closeExportBtn, eResSelect, eModeBtns, eCardInput,
+          exportPngBtn, recordWebmBtn, exportStatus,
+          backupExportBtn, backupImportBtn, backupFileInput, resetPrefsBtn, clearDataBtn
      };
 }

@@ -11,8 +11,11 @@ An interactive procedural WebGL botanical museum, digital art gallery, and perso
 | Page | Purpose |
 | :--- | :--- |
 | **[`index.html`](index.html)** | Botanical specimen gallery with viewport-culled live canvas previews, category + favorites filters, and **Surprise Me** launcher |
-| **[`Tour.html`](Tour.html)** | Guided botanical tour blooming sequentially, randomly, or across Favorites with live botanical lore captions & atmosphere sync |
+| **[`Garden.html`](Garden.html)** | Personal Botanical Garden sanctuary planting up to 8 blooming 3D flora (including custom designs), 7 presets, local persistence & sharing |
+| **[`Designer.html`](Designer.html)** | Live Custom Flower Studio manipulating golden-angle phyllotaxis, curvature curves, Fourier ruffles, colors, and mathematical explanations |
 | **[`Bouquet.html`](Bouquet.html)** | Interactive bouquet studio (1–5 stems, per-stem size/tilt/reorder, undo/redo, 8 arrangements, 9 occasions, saved mixes) & sealed-envelope **Digital Gifting** reveal |
+| **[`Tour.html`](Tour.html)** | Guided botanical tour blooming sequentially, randomly, or across Favorites with live botanical lore captions & atmosphere sync |
+| **[`Ambient.html`](Ambient.html)** | Distraction-free browser Ambient Mode with 6 twilight/rain themes, auto-orbit, configurable dwell intervals & auto-hiding HUD |
 
 ---
 
@@ -68,7 +71,8 @@ Nocturne Herbarium uses native browser **ES Modules** under [`src/`](src/) with 
 
 ```text
 .
-├── index.html, Tour.html, Bouquet.html
+├── index.html, Garden.html, Designer.html
+├── Bouquet.html, Tour.html, Ambient.html
 ├── LilyBloom.html ... Fern.html          # 17 procedural botanical pages
 ├── flower.css                            # Shared glass HUD, responsive & reduced-motion styles
 ├── src/
@@ -78,11 +82,18 @@ Nocturne Herbarium uses native browser **ES Modules** under [`src/`](src/) with 
 │   ├── webgl/shaders.js                  # Shared Bezier morph GLSL shaders & program linker
 │   ├── engine/
 │   │   ├── bloomController.js            # Frame-rate-independent bloom state & loop machine
-│   │   └── flowerEngine.js               # Lifecycle orchestrator (context loss, visibility, disposal)
+│   │   └── flowerEngine.js               # Lifecycle orchestrator (context loss, visibility, export, disposal)
+│   ├── designer/generator.js             # Parametric custom flower engine, bounds validator & math readout
+│   ├── garden/composer.js                # Multi-plant 3D garden generator, 7 themes & hash serializer
+│   ├── export/mediaExporter.js           # Safe 4K/Wallpaper PNG, transparent alpha PNG, cards & WebM recorder
 │   ├── camera/controller.js              # Orbit, pinch zoom & keyboard camera controls
 │   ├── performance/manager.js            # Adaptive presets (Low/Med/Ultra/Auto) with hysteresis
-│   ├── audio/engine.js                   # Opt-in Web Audio chime & wind synthesizer
-│   ├── bouquet/
+│   ├── audio/engine.js                   # Opt-in Web Audio chime, wind & rain synthesizer
+│   ├── storage/
+│   │   ├── prefs.js                      # Validated visual/audio preferences & favorites storage
+│   │   ├── share.js                      # Fragment-based URL serialization & input sanitization
+│   │   └── collections.js                # Saved gardens, custom flowers & unified JSON backup/restore
+│   ├── bouquet/                          # Multi-stem 3D composer & 9 occasion presets
 │   │   ├── composer.js                   # 8-layout multi-stem bouquet 3D generator
 │   │   └── presets.js                    # 9 occasion suggestions & local saved bouquets
 │   ├── species/registry.js               # Canonical 17-species catalog with botany & math lore

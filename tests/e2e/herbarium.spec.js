@@ -249,9 +249,90 @@ test.describe('Botanical Tour & Accessibility / Recovery Edge Cases', () => {
      });
 });
 
+test.describe('Phase 4 Studios: Garden, Custom Designer, Ambient Mode & Export Studio', () => {
+     test('Designer renders live WebGL, updates geometry via controls, saves locally, and updates fragment URL', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Designer.html');
+          await expect(page.locator('#gl')).toBeVisible();
+          await expect(page.locator('#mathExplanation')).toContainText('137.508');
+
+          await page.locator('#flowerNameInput').fill('Starlit Lotus');
+          await page.locator('#designerRandBtn').click();
+          await page.waitForTimeout(220);
+
+          const px = await sampleRenderedPixels(page);
+          expect(px.nonZero).toBeGreaterThan(20);
+
+          await page.locator('#saveCustomBtn').click();
+          await expect(page.locator('#savedCustomList button')).toHaveCount(2);
+
+          await page.locator('#shareCustomBtn').click();
+          expect(page.url()).toContain('#v=2&cf=');
+          expect(errors).toEqual([]);
+     });
+
+     test('Garden plants specimens, switches presets, saves locally, and renders clean WebGL scene', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Garden.html');
+          await expect(page.locator('#gl')).toBeVisible();
+          await expect(page.locator('#plantedList button')).toHaveCount(4);
+
+          await page.locator('#addPlantBtn').click();
+          await expect(page.locator('#plantedList button')).toHaveCount(5);
+
+          await page.locator('#gardenPresetSel').selectOption('enchanted');
+          await page.waitForTimeout(200);
+          await expect(page.locator('h1')).toContainText('Enchanted Forest');
+
+          const px = await sampleRenderedPixels(page);
+          expect(px.nonZero).toBeGreaterThan(20);
+
+          await page.locator('#saveGardenBtn').click();
+          await expect(page.locator('#savedGardensList button')).toHaveCount(2);
+          expect(errors).toEqual([]);
+     });
+
+     test('Ambient mode switches themes, discloses browser scope, and renders smoothly without console errors', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/Ambient.html');
+          await expect(page.locator('#gl')).toBeVisible();
+          await expect(page.locator('#ambientPanel')).toContainText('does not alter OS desktop wallpapers');
+
+          await page.locator('#ambThemeSel').selectOption('rainy');
+          await page.waitForTimeout(200);
+          const px = await sampleRenderedPixels(page);
+          expect(px.nonZero).toBeGreaterThan(20);
+          expect(errors).toEqual([]);
+     });
+
+     test('Export Studio opens dialog, exports PNG preset & Transparent PNG, and backs up config JSON', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+
+          await page.locator('#exportBtn').click();
+          await expect(page.locator('#exportPanel')).toHaveClass(/open/);
+          await page.locator('#exportResSelect').selectOption('square');
+          await page.locator('[data-em="transparent"]').click();
+
+          const [pngDownload] = await Promise.all([
+               page.waitForEvent('download'),
+               page.locator('#exportPngBtn').click()
+          ]);
+          expect(pngDownload.suggestedFilename()).toMatch(/-transparent-1080x1080\.png$/);
+
+          await page.locator('#settingsBtn').click();
+          const [backupDownload] = await Promise.all([
+               page.waitForEvent('download'),
+               page.locator('#backupExportBtn').click()
+          ]);
+          expect(backupDownload.suggestedFilename()).toMatch(/^nocturne-herbarium-backup-.*\.json$/);
+          expect(errors).toEqual([]);
+     });
+});
+
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {
      const WIDTHS = [320, 375, 430, 768, 1024, 1440, 1920];
-     const PAGES = ['/index.html', '/LilyBloom.html', '/Bouquet.html', '/Tour.html'];
+     const PAGES = ['/index.html', '/LilyBloom.html', '/Bouquet.html', '/Tour.html', '/Garden.html', '/Designer.html', '/Ambient.html'];
 
      for (const w of WIDTHS) {
           test(`zero horizontal overflow across core pages at ${w}px`, async ({ page }) => {
