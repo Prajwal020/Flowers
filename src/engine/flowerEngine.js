@@ -15,7 +15,7 @@ import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
 import { createBloomController } from './bloomController.js';
 import { createRenderScheduler } from './scheduler.js';
-import { createCameraController, rotationMatrix } from '../camera/controller.js';
+import { createCameraController, rotationMatrixInto } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
 
 export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
@@ -26,6 +26,7 @@ const THEMES = [
      { name: 'Sumi-e', key: 'sumie', bg: [0.955, 0.935, 0.890], ink: 1.0 }
 ];
 const ATMOS = ['Still', 'Fireflies', 'Rain'];
+const ZERO4 = new Float32Array(4);
 
 /**
  * Initializes the interactive 3D WebGL scene, HUD, audio, performance scaler, and lifecycle handlers.
@@ -80,7 +81,8 @@ export function initFlower(cfg) {
      let W = 1, H = 1, DPR = 1;
      let customViewport = null;
      let perfMgr = null;
-     function resize() {
+     let resizeTimer = null;
+     const resize = () => {
           if (customViewport) {
                cv.width = customViewport.width;
                cv.height = customViewport.height;
@@ -95,9 +97,16 @@ export function initFlower(cfg) {
           cv.width = Math.max(1, Math.round(W * DPR));
           cv.height = Math.max(1, Math.round(H * DPR));
           gl.viewport(0, 0, cv.width, cv.height);
-     }
+     };
+     const onWindowResize = () => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+               resize();
+               if (scheduler) scheduler.requestDirtyFrame();
+          }, 60);
+     };
      perfMgr = createPerformanceManager(prefs, { onTierChange: resize });
-     addEventListener('resize', resize, sigOpt);
+     addEventListener('resize', onWindowResize, sigOpt);
      resize();
 
      function uploadBuf(builder, usage = gl.STATIC_DRAW) {
@@ -140,9 +149,12 @@ export function initFlower(cfg) {
           if (scheduler) scheduler.requestDirtyFrame();
      }
 
+     let lastBoundBuf = null;
      function initGPU() {
           progPts = createShaderProgram(gl, vsSource, FS_PTS);
           progLine = createShaderProgram(gl, vsSource, FS_LINE);
+          for (let i = 0; i < 7; i++) gl.enableVertexAttribArray(i);
+          lastBoundBuf = null;
           const atmoBuilt = buildAtmosphere();
           atmoBufs = {
                fire: uploadBuf(atmoBuilt.FIRE),
@@ -153,20 +165,17 @@ export function initFlower(cfg) {
      initGPU();
 
      function bind(o, loc) {
+          if (lastBoundBuf === o.b) return;
+          lastBoundBuf = o.b;
           gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
           const S = STRIDE_FLOATS * 4;
-          const bindAttr = (name, size, off) => {
-               if (loc[name] < 0) return;
-               gl.enableVertexAttribArray(loc[name]);
-               gl.vertexAttribPointer(loc[name], size, gl.FLOAT, false, S, off);
-          };
-          bindAttr('aPos0', 3, 0);
-          bindAttr('aPos1', 3, 12);
-          bindAttr('aPos2', 3, 24);
-          bindAttr('aCol0', 3, 36);
-          bindAttr('aCol1', 3, 48);
-          bindAttr('aVec', 3, 60);
-          bindAttr('aSF', 4, 72);
+          if (loc.aPos0 >= 0) gl.vertexAttribPointer(loc.aPos0, 3, gl.FLOAT, false, S, 0);
+          if (loc.aPos1 >= 0) gl.vertexAttribPointer(loc.aPos1, 3, gl.FLOAT, false, S, 12);
+          if (loc.aPos2 >= 0) gl.vertexAttribPointer(loc.aPos2, 3, gl.FLOAT, false, S, 24);
+          if (loc.aCol0 >= 0) gl.vertexAttribPointer(loc.aCol0, 3, gl.FLOAT, false, S, 36);
+          if (loc.aCol1 >= 0) gl.vertexAttribPointer(loc.aCol1, 3, gl.FLOAT, false, S, 48);
+          if (loc.aVec >= 0) gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 60);
+          if (loc.aSF >= 0) gl.vertexAttribPointer(loc.aSF, 4, gl.FLOAT, false, S, 72);
      }
 
      const initParams = new URLSearchParams(location.search);
@@ -630,6 +639,10 @@ export function initFlower(cfg) {
      }
 
      function destroy() {
+          clearTimeout(resizeTimer);
+          clearTimeout(idleTimer);
+          clearTimeout(toastTimer);
+          clearTimeout(clearConfirmTimer);
           if (scheduler) scheduler.dispose();
           if (canvasObserver) { canvasObserver.disconnect(); canvasObserver = null; }
           sound.dispose();
@@ -643,7 +656,13 @@ export function initFlower(cfg) {
      }
      addEventListener('pagehide', destroy);
 
-     function setUniforms(U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, zoom, pulse) {
+     const rotMat = new Float32Array(9);
+     let frameSerial = 0;
+
+     function setUniforms(prog, R, asp, fVal, psVal, hairVal, inkVal, motionVal, t, bloom, zoom, pulse) {
+          if (prog.frameTag === frameSerial) return;
+          prog.frameTag = frameSerial;
+          const U = prog.U;
           gl.uniformMatrix3fv(U.uR, false, R);
           gl.uniform1f(U.uT, t);
           gl.uniform1f(U.uBloom, bloom);
@@ -664,11 +683,13 @@ export function initFlower(cfg) {
           if (U.uGlow) gl.uniform1f(U.uGlow, prefs.glowIntensity ?? 1.0);
           gl.uniform2f(U.uMouseNDC, camCtrl.mouse.ndcX, camCtrl.mouse.ndcY);
           gl.uniform2f(U.uMouseVel, camCtrl.mouse.vx, camCtrl.mouse.vy);
-          const cu = (dynamicState && dynamicState.custom) || [0, 0, 0, 0];
+          const cu = (dynamicState && dynamicState.custom) || ZERO4;
           if (U.uCustom) gl.uniform4f(U.uCustom, cu[0], cu[1], cu[2], cu[3]);
      }
 
      function renderScene({ transparent = false } = {}) {
+          frameSerial++;
+          lastBoundBuf = null;
           const st = bloomCtrl.getState();
           const t = st.t;
           const bloom = st.bloom;
@@ -678,7 +699,7 @@ export function initFlower(cfg) {
           const track = cfg.trackMouse || 0;
           const ay = Math.sin(t * 0.23) * 0.10 * motionVal * windMul + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
           const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal * windMul + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
-          const R = rotationMatrix(ay, ax);
+          const R = rotationMatrixInto(ay, ax, rotMat);
           const asp = cv.width / Math.max(1, cv.height);
           const qSpec = perfMgr.getSpec();
           const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
@@ -713,7 +734,7 @@ export function initFlower(cfg) {
           gl.depthFunc(gl.LEQUAL);
 
           gl.useProgram(progPts.p);
-          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
+          setUniforms(progPts, R, asp, fVal, psVal, hairVal, inkVal, motionVal, t, bloom, currentZoom, pulse);
           gl.disable(gl.BLEND);
           gl.depthMask(true);
           gl.uniform1f(progPts.U.uAlpha, 1.0);
@@ -726,7 +747,7 @@ export function initFlower(cfg) {
           }
 
           gl.useProgram(progLine.p);
-          setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
+          setUniforms(progLine, R, asp, fVal, psVal, hairVal, inkVal, motionVal, t, bloom, currentZoom, pulse);
           gl.enable(gl.BLEND);
           gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.depthMask(false);
@@ -768,7 +789,6 @@ export function initFlower(cfg) {
           }
 
           gl.useProgram(progPts.p);
-          setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
           gl.blendFuncSeparate(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           if (activePollenN > 0) {
                gl.uniform1f(progPts.U.uAlpha, inkVal > 0.5 ? 0.72 : 0.85);
@@ -814,7 +834,7 @@ export function initFlower(cfg) {
                const track = cfg.trackMouse || 0;
                const ay = Math.sin(t * 0.23) * 0.10 * motionVal * windMul + camCtrl.mouse.x * (0.22 + track) + camCtrl.orbit.yaw;
                const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal * windMul + camCtrl.mouse.y * (0.12 + track * 0.6) + camCtrl.orbit.pitch;
-               const R = rotationMatrix(ay, ax);
+               const R = rotationMatrixInto(ay, ax, rotMat);
                const asp = cv.width / Math.max(1, cv.height);
                const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8)) * (cfg.fovScale || 1.0);
                cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom: currentZoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });

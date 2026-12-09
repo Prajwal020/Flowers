@@ -236,13 +236,17 @@ export function createShaderProgram(gl, vsSource, fsSrc) {
      const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
      gl.attachShader(p, vs);
      gl.attachShader(p, fs);
+     // Pin attribute locations deterministically to 0..6 so enableVertexAttribArray runs once at init
+     for (let i = 0; i < ATTRIB_NAMES.length; i++) {
+          gl.bindAttribLocation(p, i, ATTRIB_NAMES[i]);
+     }
      gl.linkProgram(p);
      gl.deleteShader(vs);
      gl.deleteShader(fs);
      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
      const loc = {};
-     for (const n of ATTRIB_NAMES) loc[n] = gl.getAttribLocation(p, n);
+     for (let i = 0; i < ATTRIB_NAMES.length; i++) loc[ATTRIB_NAMES[i]] = gl.getAttribLocation(p, ATTRIB_NAMES[i]);
      const U = {};
      for (const n of UNIFORM_NAMES) U[n] = gl.getUniformLocation(p, n);
-     return { p, loc, U };
+     return { p, loc, U, frameTag: -1 };
 }

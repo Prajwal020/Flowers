@@ -5,12 +5,25 @@
 import { clamp } from '../math/prng.js';
 
 /**
+ * Writes a 3x3 column-major rotation matrix around Y (yaw) and X (pitch) into `out` without allocating.
+ * @param {number} ay
+ * @param {number} ax
+ * @param {Float32Array|number[]} out
+ */
+export function rotationMatrixInto(ay, ax, out) {
+     const cy = Math.cos(ay), sy = Math.sin(ay);
+     const cx = Math.cos(ax), sx = Math.sin(ax);
+     out[0] = cy; out[1] = sx * sy; out[2] = -cx * sy;
+     out[3] = 0; out[4] = cx; out[5] = sx;
+     out[6] = sy; out[7] = -sx * cy; out[8] = cx * cy;
+     return out;
+}
+
+/**
  * Computes a 3x3 column-major rotation matrix around Y (yaw) and X (pitch).
  */
 export function rotationMatrix(ay, ax) {
-     const cy = Math.cos(ay), sy = Math.sin(ay);
-     const cx = Math.cos(ax), sx = Math.sin(ax);
-     return [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+     return rotationMatrixInto(ay, ax, new Array(9));
 }
 
 export function createCameraController({
