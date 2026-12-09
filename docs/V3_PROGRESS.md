@@ -120,3 +120,9 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
   - `QueenOfTheNight.html`: `17,570,784 B` uploaded on `Low` / `Med` / `Ultra`; vertices `66,580` / `133,455` / `198,428`.
   - `LilyBloom.html`: `36,901,040 B` uploaded on `Low` / `Med` / `Ultra`; vertices `139,533` / `279,940` / `418,090`; live `Low -> Ultra` upgrade emitted `0` extra `bufferData` bytes.
 - **Architectural Decision:** Kept full-size sorted VBOs because WebGL1 `bufferSubData` cannot resize a smaller allocation (`bufferData` realloc on upgrade would force keeping `37 MB` duplicate CPU arrays on JS heap or hitting `~0.9–2.8 s` rebuild stalls on `LilyBloom`). Updated `README.md` and `docs/V3_REPORT.md` to state plainly that `Low` cuts vertex/fragment work and DPR backbuffer size (`1.0×` vs `2.0×`), **not** GPU VBO allocation.
+
+### Task 5 — Modularize `flowerEngine.js` Below 700 Lines (`src/webgl/renderer.js`, `src/performance/manager.js`, `src/ui/settingsWiring.js`)
+- Extracted WebGL shader compilation, static LRU buffer uploads/deletions, attribute binding, uniform caching, and multi-pass drawing into [`src/webgl/renderer.js`](../src/webgl/renderer.js) (`createWebGLRenderer`).
+- Moved `formatPerfHudText()` into [`src/performance/manager.js`](../src/performance/manager.js) and keyboard shortcut + Tour `postMessage` bindings into [`src/ui/settingsWiring.js`](../src/ui/settingsWiring.js).
+- Reduced [`src/engine/flowerEngine.js`](../src/engine/flowerEngine.js) from `1,007` lines down to **`637` lines** with zero circular imports and zero behavior changes.
+- Verified `npm run check` (`199 passed`), `npm run test:unit` (`44 passed`), and `10/10` WebGL/lifecycle/export E2E checks cleanly.

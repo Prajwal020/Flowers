@@ -220,6 +220,26 @@ export function computeLinearRegression(points) {
 }
 
 /**
+ * Formats the live Performance Diagnostics HUD text cleanly separating measured, estimated, and unavailable fields.
+ */
+export function formatPerfHudText(d) {
+     const qualLabel = d.qualityMode === 'auto' ? `Auto (${d.spec.label})` : d.spec.label;
+     const capLabel = d.fpsCap === 0 ? 'Native' : String(d.fpsCap);
+     const mb = (d.gpuBufferBytes / 1048576).toFixed(2);
+     const heapStr = d.jsHeapUsedMB !== null ? `${d.jsHeapUsedMB} / ${d.jsHeapLimitMB} MB` : 'Unavailable';
+     return (
+          `Renderer: ${d.renderer}\n` +
+          `[Measured] FPS: ${d.currentFps.toFixed(1)} (avg ${d.avgFps.toFixed(1)}) · med ${d.medianMs.toFixed(1)} ms · p95 ${d.p95Ms.toFixed(1)} ms\n` +
+          `[Measured] Quality: ${qualLabel} · Cap: ${capLabel} · Battery: ${d.batterySaver ? 'On' : 'Off'} · ${d.schedulerState}\n` +
+          `[Measured] Res: ${d.canvasW}×${d.canvasH} @${d.dpr.toFixed(2)}x · Draws: ${d.drawCalls}\n` +
+          `[Measured] Verts: ${d.activeVerts.toLocaleString()} / ${d.totalVerts.toLocaleString()} (pts ${d.pointsVerts.toLocaleString()} · lines ${d.lineVerts.toLocaleString()})\n` +
+          `[Measured] GPU Buffers: ${d.activeBuffers} (${mb} MB) · Programs: ${d.activePrograms}\n` +
+          `[Estimated] JS Heap: ${heapStr}\n` +
+          `[Unavailable] GPU Timer: ${d.gpuTimerStatus}`
+     );
+}
+
+/**
  * Formats structured JSON and CSV benchmark telemetry cleanly distinguishing measured vs estimated vs unavailable fields.
  */
 export function generateBenchmarkReport(snapshot) {

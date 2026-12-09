@@ -22,6 +22,7 @@ export function wireSettingsAndExportControls({
      sound,
      resources,
      engineApi,
+     sigOpt,
      getAtmoIdx,
      getCurrentPalette,
      getScheduler,
@@ -38,6 +39,12 @@ export function wireSettingsAndExportControls({
      toggleExport,
      buildDiagnosticsSnapshot,
      camCtrl,
+     triggerBloom,
+     cycleAtmo,
+     cycleTheme,
+     cycleSpeed,
+     setAtmo,
+     setTheme,
      isReducedMotion,
      resize,
      notify
@@ -316,5 +323,51 @@ export function wireSettingsAndExportControls({
                     ui.exportPlyBtn.disabled = false;
                }
           });
+     }
+
+     if (triggerBloom) {
+          addEventListener('keydown', e => {
+               const tag = document.activeElement && document.activeElement.tagName;
+               if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+               const sched = getScheduler();
+               if (sched) sched.noteActivity();
+
+               if (e.key === ' ') { ui.pauseBtn.click(); e.preventDefault(); }
+               else if (e.key === 'r' || e.key === 'R') triggerBloom();
+               else if (e.key === 'h' || e.key === 'H') ui.hud.classList.toggle('hidden');
+               else if (e.key === 's' || e.key === 'S') ui.snapBtn.click();
+               else if (e.key === 'a' || e.key === 'A') cycleAtmo();
+               else if (e.key === 't' || e.key === 'T') cycleTheme();
+               else if (e.key === 'm' || e.key === 'M') ui.soundBtn.click();
+               else if (e.key === 'l' || e.key === 'L') cycleSpeed();
+               else if (e.key === 'p' || e.key === 'P') togglePerfOverlay();
+               else if (e.key === 'i' || e.key === 'I') toggleInfo();
+               else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+               else if (e.key === 'b' || e.key === 'B') { if (ui.actionBtn) ui.actionBtn.click(); }
+               else if (e.key === 'Escape') { toggleSettings(false); toggleInfo(false); toggleExport(false); }
+               else if (e.key === 'ArrowLeft') { camCtrl.nudgeYaw(-0.14); e.preventDefault(); }
+               else if (e.key === 'ArrowRight') { camCtrl.nudgeYaw(0.14); e.preventDefault(); }
+               else if (e.key === 'ArrowUp') { camCtrl.nudgePitch(-0.12); e.preventDefault(); }
+               else if (e.key === 'ArrowDown') { camCtrl.nudgePitch(0.12); e.preventDefault(); }
+               else if (e.key === '+' || e.key === '=') camCtrl.nudgeZoom(1.12);
+               else if (e.key === '-' || e.key === '_') camCtrl.nudgeZoom(1 / 1.12);
+               else if (e.key === '0') camCtrl.reset();
+               else if (e.key === '1' || e.key === '2' || e.key === '3') {
+                    const k = e.key === '1' ? 'front' : (e.key === '2' ? 'oblique' : 'detail');
+                    if (isReducedMotion()) notify('Camera presets disabled under reduced motion');
+                    else {
+                         camCtrl.applyPreset(k);
+                         if (ui.camBtns) Object.keys(ui.camBtns).forEach(b => ui.camBtns[b].classList.toggle('active', b === k));
+                         notify(`View: ${k === 'front' ? 'Front' : k === 'oblique' ? 'Side' : 'Detail'}`);
+                    }
+               }
+          }, sigOpt || false);
+
+          addEventListener('message', e => {
+               if (e.origin !== location.origin || !e.data || e.data.type !== 'nh:tour-sync') return;
+               if (typeof e.data.atmoIdx === 'number' && setAtmo) setAtmo(e.data.atmoIdx, true);
+               if (typeof e.data.themeIdx === 'number' && setTheme) setTheme(e.data.themeIdx, true);
+               if (e.data.action === 'rebloom') triggerBloom();
+          }, sigOpt || false);
      }
 }
