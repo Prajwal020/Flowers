@@ -2,7 +2,7 @@
  * @fileoverview Parametric procedural flower generator, strict bounds validator, math explainer, and fragment share serializer.
  */
 
-import { TAU, clamp, rand, rnd, smooth, mix3, norm, resetSeed, makeBufBuilder } from '../math/prng.js';
+import { TAU, clamp, rand, rnd, smooth, mix3, norm, resetSeed, hashSeed, makeBufBuilder } from '../math/prng.js';
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb } from '../particles/atmosphere.js';
 import { sanitizeText } from '../storage/share.js';
@@ -390,7 +390,7 @@ export function addCustomFlowerGeometry(PTS, HAIR, surfSamples, POLLEN, rawParam
  */
 export function buildCustomFlowerScene(rawParams) {
      const p = sanitizeCustomFlower(rawParams);
-     resetSeed(20261199);
+     resetSeed(hashSeed(JSON.stringify(p)));
 
      const PTS = makeBufBuilder();
      const HAIR = makeBufBuilder();

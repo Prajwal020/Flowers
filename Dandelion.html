@@ -32,7 +32,8 @@
      <canvas id="gl"></canvas>
      <script type="module">
           import * as E from './src/engine/flowerEngine.js';
-          const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, STRIDE_FLOATS, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb } = E;
+          const { TAU, rand, rnd, clamp, smooth, mix3, norm, cross, LIGHT, STRIDE_FLOATS, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb, createRng } = E;
+          const blowRng = createRng(20261209);
 
           const PALETTES = {
                meadow: {
@@ -313,8 +314,8 @@
                               const sy = ((qy + yOff) * fVal * zoom) / w;
                               if (Math.hypot(sx - mouse.ndcX, sy - mouse.ndcY) < 0.24) {
                                    s.blown = true;
-                                   if (sound && Math.random() < 0.28) sound.chime(-1, 0.035);
-                                   s.vel = [mouse.vx * 1.1 + s.dir[0] * 0.4 + rnd(-0.15, 0.15), -mouse.vy * 1.1 + 0.45 + rnd(0, 0.35), rnd(-0.25, 0.25)];
+                                   if (sound && blowRng.rand() < 0.28) sound.chime(-1, 0.035);
+                                   s.vel = [mouse.vx * 1.1 + s.dir[0] * 0.4 + blowRng.rnd(-0.15, 0.15), -mouse.vy * 1.1 + 0.45 + blowRng.rnd(0, 0.35), blowRng.rnd(-0.25, 0.25)];
                               }
                          }
                          if (s.blown && s.age < 12.0) {

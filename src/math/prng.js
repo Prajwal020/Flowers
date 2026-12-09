@@ -8,11 +8,42 @@ export const STRIDE_FLOATS = 22;
 let _seed = 20261110;
 
 /**
+ * Computes a deterministic 32-bit FNV-1a integer seed from strings or numbers.
+ * @param {string|number} key
+ * @returns {number}
+ */
+export function hashSeed(key) {
+     const str = String(key ?? 'nocturne');
+     let h = 2166136261 >>> 0;
+     for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619) >>> 0;
+     }
+     return (h || 20261110) >>> 0;
+}
+
+/**
+ * Creates an isolated deterministic PRNG instance safe for runtime interactions without mutating geometry PRNG state.
+ * @param {number} [initialSeed=20261110]
+ */
+export function createRng(initialSeed = 20261110) {
+     let s = (initialSeed >>> 0) || 20261110;
+     const next = () => {
+          s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+          return s / 4294967296;
+     };
+     return {
+          rand: next,
+          rnd: (a, b) => a + next() * (b - a)
+     };
+}
+
+/**
  * Resets the linear congruential generator used for reproducible botanical geometry.
  * @param {number} [s=20261110]
  */
 export function resetSeed(s = 20261110) {
-     _seed = s >>> 0;
+     _seed = (s >>> 0) || 20261110;
 }
 
 /**

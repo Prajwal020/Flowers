@@ -2,7 +2,7 @@
  * @fileoverview Multi-stem 3D bouquet procedural composition engine.
  */
 
-import { TAU, rand, rnd, smooth, mix3, norm, makeBufBuilder } from '../math/prng.js';
+import { TAU, rand, rnd, smooth, mix3, norm, resetSeed, hashSeed, makeBufBuilder } from '../math/prng.js';
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb } from '../particles/atmosphere.js';
 import { BOUQUET_SPECIES } from '../species/registry.js';
@@ -244,6 +244,8 @@ export function addSpecimenHead(PTS, HAIR, surfSamples, POLLEN, sp, colorIdx, ce
 }
 
 export function composeBouquetScene({ stems, arrangement, hasCreated, mood }) {
+     const cfgSeed = hashSeed(`bq:${arrangement}:${mood?.name || 'natural'}:${Boolean(hasCreated)}:${(stems || []).map(s => `${s.id}:${s.c || 0}:${s.scale || 1}:${s.rot || 0}`).join(',')}`);
+     resetSeed(cfgSeed);
      const PTS = makeBufBuilder(hasCreated ? 320000 : 16);
      const HAIR = makeBufBuilder(hasCreated ? 20000 : 16);
      const CONN = makeBufBuilder(hasCreated ? 8000 : 16);

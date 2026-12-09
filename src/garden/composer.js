@@ -2,7 +2,7 @@
  * @fileoverview Multi-specimen interactive 3D Personal Botanical Garden composer, 7 presets, and URL fragment serializer.
  */
 
-import { TAU, rand, rnd, mix3, norm, makeBufBuilder } from '../math/prng.js';
+import { TAU, rand, rnd, mix3, norm, resetSeed, hashSeed, makeBufBuilder } from '../math/prng.js';
 import { addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb } from '../particles/atmosphere.js';
 import { BOUQUET_SPECIES } from '../species/registry.js';
@@ -152,6 +152,8 @@ export const GARDEN_PRESETS = {
  */
 export function composeGardenScene({ plants = [], preset = GARDEN_PRESETS.moonlit, selectedUid = null }) {
      const safePlants = plants.slice(0, MAX_GARDEN_PLANTS);
+     const sig = `gd:${preset?.id || 'moonlit'}:${preset?.moodKey || ''}:${selectedUid || ''}:${safePlants.map(p => `${p.speciesId}:${p.x}:${p.z}:${p.scale}:${p.rotY}:${p.colorIdx}`).join(',')}`;
+     resetSeed(hashSeed(sig));
      const count = Math.max(1, safePlants.length);
      const densityScale = count <= 2 ? 0.95 : Math.max(0.28, Math.min(0.82, 3.3 / count));
 

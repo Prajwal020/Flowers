@@ -2,7 +2,7 @@
  * @fileoverview Gossamer spatial web threads and GPU firefly/rain atmospheric buffers.
  */
 
-import { rand, rnd, mix3, makeBufBuilder } from '../math/prng.js';
+import { rand, rnd, mix3, makeBufBuilder, resetSeed } from '../math/prng.js';
 
 /**
  * Generates gossamer thread segments pairing horizontally proximate sample points in spatial Y-bins.
@@ -40,9 +40,10 @@ export function addGossamerWeb(CONN, surfSamples, count = 4800, dxMin = 0.22, dx
 }
 
 /**
- * Generates firefly points (`uCoord = -4.0`) and rain line pairs (`uCoord = -5.0`).
+ * Generates deterministic firefly points (`uCoord = -4.0`) and rain line pairs (`uCoord = -5.0`).
  */
-export function buildAtmosphere() {
+export function buildAtmosphere(seed = 20261299) {
+     resetSeed(seed);
      const FIRE = makeBufBuilder(340);
      const RAIN = makeBufBuilder(960);
      for (let i = 0; i < 320; i++) {

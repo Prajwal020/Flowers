@@ -20,3 +20,11 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
 - Cross-browser Playwright (`Firefox` & `WebKit`) not yet configured/installed locally; scheduled for Phase 4.
 - `@axe-core/playwright` not yet added to devDependencies; scheduled for Phase 4.
 - Tour iframe (`Tour.html`) WebGL metrics need child-frame inspection in `benchmark.mjs` to track inner resource disposal across slide transitions.
+
+---
+
+## Phase 2 — Graphics Performance & Resource Lifecycle
+
+### 2.1 Determinism First
+- **Changes:** Added FNV-1a `hashSeed()` and isolated `createRng()` in [`src/math/prng.js`](../src/math/prng.js); seeded [`buildAtmosphere()`](../src/particles/atmosphere.js) cleanly (`20261299`); derived deterministic configuration hashes inside [`composeBouquetScene()`](../src/bouquet/composer.js), [`composeGardenScene()`](../src/garden/composer.js), [`buildCustomFlowerScene()`](../src/designer/generator.js), and [`flowerEngine.js`](../src/engine/flowerEngine.js) (`cfg.seed || hashSeed(slug + ':' + palKey)`). Replaced `Math.random()` and unisolated global `rnd()` inside [`Dandelion.html`](../Dandelion.html) `onFrame` with isolated `createRng(20261209)`.
+- **Verification:** Added [`tests/unit/determinism.test.js`](../tests/unit/determinism.test.js) asserting `Buffer.compare === 0` (byte-identical GPU vertex buffers) across double builds even after corrupting global PRNG state. (`28` unit tests passing).

@@ -2,7 +2,7 @@
  * @fileoverview Core WebGL rendering orchestrator and unified public botanical engine API.
  */
 
-import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder } from '../math/prng.js';
+import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder } from '../math/prng.js';
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
@@ -15,7 +15,7 @@ import { createBloomController } from './bloomController.js';
 import { createCameraController, rotationMatrix } from '../camera/controller.js';
 import { buildHUD, renderWebGLFallback } from '../ui/hud.js';
 
-export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
+export { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder, frame, petalSurface, addStemCurve, addGossamerWeb };
 
 const THEMES = [
      { name: 'Night', key: 'night', bg: [0, 0, 0], ink: 0.0 },
@@ -117,7 +117,8 @@ export function initFlower(cfg) {
                Object.assign(cfg, nextCfgOrOverride);
           }
           deleteSceneBuffers();
-          resetSeed(cfg.seed || 20261110);
+          const palKey = currentPalette ? currentPalette.name : 'default';
+          resetSeed(cfg.seed || hashSeed(`${cfg.slug}:${palKey}`));
           const built = cfg.buildScene(currentPalette);
           B = {
                pts: uploadBuf(built.PTS),
