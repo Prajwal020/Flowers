@@ -9,9 +9,17 @@ import { STRIDE_FLOATS } from '../math/prng.js';
 const BUCKETS = 64;
 const SF_SEED_OFFSET = 18;
 
+function bucketOf(seed) {
+     if (!(seed > 0)) return 0;
+     if (seed >= 1) return BUCKETS - 1;
+     const b = (seed * BUCKETS) | 0;
+     return b >= BUCKETS ? BUCKETS - 1 : b;
+}
+
 /**
- * Reorders a vertex builder in place using a deterministic 64-bucket counting sort over `aSF.x`.
- * Ensures essential low-seed geometry (such as stems) sits strictly in the leading prefix and line pairs remain intact.
+ * Reorders a vertex builder strictly in-place using deterministic American Flag counting sort over `aSF.x`.
+ * Uses < 1 KB temporary scratch (eliminating multi-megabyte heap copies on 400k+ vertex species) while ensuring
+ * low-seed essential geometry (stems, silhouettes) sits cleanly inside the leading prefix without splitting line pairs.
  * @param {ReturnType<import('../math/prng.js').makeBufBuilder>} builder
  * @param {{ isLines?: boolean }} [opts]
  */
@@ -27,26 +35,33 @@ export function sortBufferBySeed(builder, { isLines = false } = {}) {
      const counts = new Int32Array(BUCKETS);
 
      for (let i = 0; i < nPrims; i++) {
-          const seed = raw[i * primFloats + SF_SEED_OFFSET];
-          const b = Math.max(0, Math.min(BUCKETS - 1, Math.floor(seed * BUCKETS)));
-          counts[b]++;
+          counts[bucketOf(raw[i * primFloats + SF_SEED_OFFSET])]++;
      }
 
-     const offsets = new Int32Array(BUCKETS);
-     for (let b = 1; b < BUCKETS; b++) {
-          offsets[b] = offsets[b - 1] + counts[b - 1];
+     const ends = new Int32Array(BUCKETS);
+     const cur = new Int32Array(BUCKETS);
+     let acc = 0;
+     for (let b = 0; b < BUCKETS; b++) {
+          cur[b] = acc;
+          acc += counts[b];
+          ends[b] = acc;
      }
 
-     const scratch = new Float32Array(nPrims * primFloats);
-     for (let i = 0; i < nPrims; i++) {
-          const srcOff = i * primFloats;
-          const seed = raw[srcOff + SF_SEED_OFFSET];
-          const b = Math.max(0, Math.min(BUCKETS - 1, Math.floor(seed * BUCKETS)));
-          const dstPrim = offsets[b]++;
-          scratch.set(raw.subarray(srcOff, srcOff + primFloats), dstPrim * primFloats);
+     const tmp = new Float32Array(primFloats);
+     for (let b = 0; b < BUCKETS; b++) {
+          while (cur[b] < ends[b]) {
+               const srcOff = cur[b] * primFloats;
+               const tb = bucketOf(raw[srcOff + SF_SEED_OFFSET]);
+               if (tb === b) {
+                    cur[b]++;
+               } else {
+                    const dstOff = (cur[tb]++) * primFloats;
+                    for (let k = 0; k < primFloats; k++) tmp[k] = raw[dstOff + k];
+                    for (let k = 0; k < primFloats; k++) raw[dstOff + k] = raw[srcOff + k];
+                    for (let k = 0; k < primFloats; k++) raw[srcOff + k] = tmp[k];
+               }
+          }
      }
-
-     raw.set(scratch, 0);
      return builder;
 }
 

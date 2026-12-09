@@ -184,50 +184,64 @@ export function createResourceTracker() {
 }
 
 /**
- * Bounded LRU cache (default max 2 entries) for immutable static scene geometry arrays so palette toggling
- * skips expensive CPU trig generation while preventing unbounded heap retention.
+ * Bounded LRU cache (default max 2 entries / 12 MB CPU byte budget) for immutable static scene geometry arrays
+ * so palette toggling skips expensive CPU trig generation while preventing unbounded heap retention.
  */
-export function createBoundedSceneCache(maxEntries = 2) {
+export function createBoundedSceneCache(maxEntries = 2, maxBytes = 12 * 1024 * 1024) {
      const cap = Math.max(1, Math.trunc(maxEntries));
+     const byteCap = Math.max(1024, Math.trunc(maxBytes));
      const map = new Map();
+     let totalBytes = 0;
      let hits = 0;
      let misses = 0;
      let evictions = 0;
 
+     function evictEntry(key) {
+          const entry = map.get(key);
+          if (!entry) return;
+          totalBytes = Math.max(0, totalBytes - entry.bytes);
+          map.delete(key);
+          evictions++;
+     }
+
      return {
+          maxBytes: byteCap,
+
           get(key) {
                if (!map.has(key)) {
                     misses++;
                     return null;
                }
                hits++;
-               const val = map.get(key);
+               const entry = map.get(key);
                map.delete(key);
-               map.set(key, val);
-               return val;
+               map.set(key, entry);
+               return entry.value;
           },
 
-          set(key, value) {
-               if (map.has(key)) map.delete(key);
-               map.set(key, value);
-               while (map.size > cap) {
+          set(key, value, byteSize = 0) {
+               const sizeBytes = Math.max(0, Math.trunc(byteSize));
+               if (sizeBytes > byteCap) return false;
+               if (map.has(key)) evictEntry(key);
+               map.set(key, { value, bytes: sizeBytes });
+               totalBytes += sizeBytes;
+               while (map.size > cap || totalBytes > byteCap) {
                     const oldestKey = map.keys().next().value;
-                    map.delete(oldestKey);
-                    evictions++;
+                    if (oldestKey === undefined) break;
+                    evictEntry(oldestKey);
                }
+               return true;
           },
 
           invalidatePrefix(prefix) {
                for (const key of [...map.keys()]) {
-                    if (key.startsWith(prefix)) {
-                         map.delete(key);
-                         evictions++;
-                    }
+                    if (key.startsWith(prefix)) evictEntry(key);
                }
           },
 
           clear() {
                evictions += map.size;
+               totalBytes = 0;
                map.clear();
           },
 
@@ -236,6 +250,8 @@ export function createBoundedSceneCache(maxEntries = 2) {
           stats: () => ({
                size: map.size,
                maxEntries: cap,
+               totalBytes,
+               maxBytes: byteCap,
                hits,
                misses,
                evictions

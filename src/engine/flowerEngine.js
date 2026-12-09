@@ -171,12 +171,18 @@ export function initFlower(cfg) {
           sortBufferBySeed(built.POLLEN);
 
           if (!isOverride && !cfg.onReset && cacheAllowed && !built.EXTRA && !built.state) {
-               sceneCache.set(cacheKey, {
-                    ptsData: built.PTS.data(), ptsN: built.PTS.count(),
-                    hairData: built.HAIR.data(), hairN: built.HAIR.count(),
-                    connData: built.CONN.data(), connN: built.CONN.count(),
-                    pollenData: built.POLLEN.data(), pollenN: built.POLLEN.count()
-               });
+               const dPts = built.PTS.data(), dHair = built.HAIR.data();
+               const dConn = built.CONN.data(), dPol = built.POLLEN.data();
+               const cacheBytes = dPts.byteLength + dHair.byteLength + dConn.byteLength + dPol.byteLength;
+               if (cacheBytes <= sceneCache.maxBytes) {
+                    // Use trimmed exact copies so oversized power-of-2 builder buffers are reclaimed immediately
+                    sceneCache.set(cacheKey, {
+                         ptsData: dPts.slice(), ptsN: built.PTS.count(),
+                         hairData: dHair.slice(), hairN: built.HAIR.count(),
+                         connData: dConn.slice(), connN: built.CONN.count(),
+                         pollenData: dPol.slice(), pollenN: built.POLLEN.count()
+                    }, cacheBytes);
+               }
           }
 
           B = {

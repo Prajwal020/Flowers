@@ -371,19 +371,32 @@ try {
                await ctx.close();
           }
 
-          // Scenario 11: Static-scene suspension (paused + idle vs hidden)
+          // Scenario 11: Static-scene suspension (paused + wind=0 idle vs paused with wind)
           {
                const ctx = await browser.newContext({ viewport: VIEWPORT });
                await ctx.addInitScript(BENCH_INIT_SCRIPT);
                const page = await ctx.newPage();
                await measureWindow(page, `${baseUrl}/LilyBloom.html`, { quality: 'ultra', warmupMs: warmup, sampleMs: 200 });
                await page.keyboard.press(' '); // pause bloom
+               await page.waitForTimeout(100);
                const d0 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
                await page.waitForTimeout(1200);
                const d1 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
+
+               await page.locator('#settingsBtn').click();
+               await page.locator('#windRange').evaluate(el => {
+                    el.value = '0';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+               });
+               await page.locator('#closeSetBtn').click();
+               await page.waitForTimeout(350); // wait for trailing settle frame
+               const s0 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
+               await page.waitForTimeout(1200);
+               const s1 = await page.evaluate(() => window.__NH_BENCH.totalDraws);
+
                report.scenarios.static_scene_suspension = {
-                    drawsDuringPausedIdle1200ms: d1 - d0,
-                    note: 'In v2.0 baseline, rAF keeps drawing continuously even when bloom is paused and camera is stationary.'
+                    drawsDuringPausedWindIdle1200ms: d1 - d0,
+                    drawsDuringStaticPausedNoWind1200ms: s1 - s0
                };
                await ctx.close();
           }

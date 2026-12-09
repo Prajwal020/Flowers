@@ -25,13 +25,20 @@ test('frame builds an orthonormal right-handed basis even on vertical Y axis', (
      }
 });
 
-test('petalSurface produces finite positions, symmetry, and apical notch', () => {
+test('petalSurface produces finite positions, symmetry, zero-alloc Into equality, and apical notch', () => {
      const opts = { L: 1.0, W: 0.28, az: 0.4, r0: 0.03, phi0: 0.9, a1: 0.6, a2: 0.5, tw: 0, bend: 0, k: 0.2, ruf: 0.1, fr: 14, ph: 0 };
      const plain = petalSurface(opts);
      const notched = petalSurface({ ...opts, tipNotch: 0.18 });
      const [P, nl] = plain.normalAt(0.5, 0);
      assert.equal(P.length, 3);
      assert.ok(Math.abs(Math.hypot(...nl) - 1) < 1e-6);
+
+     const outP = new Float64Array(3);
+     const outNl = new Float64Array(3);
+     plain.normalInto(0.5, 0, outP, outNl);
+     assert.deepEqual([...outP], P);
+     assert.deepEqual([...outNl], nl);
+
      const pTipPlain = plain.pos(0.95, 0);
      const pTipNotched = notched.pos(0.95, 0);
      const distPlain = Math.hypot(...pTipPlain);

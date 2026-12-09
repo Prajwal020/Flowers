@@ -98,4 +98,13 @@ test('bounded scene cache evicts oldest LRU entries cleanly beyond maxEntries=2'
 
      cache.invalidatePrefix('lily:');
      assert.equal(cache.size(), 0);
+
+     // Byte-capped eviction and rejection of oversized entries
+     const smallCap = createBoundedSceneCache(4, 1024);
+     assert.equal(smallCap.set('tooBig', { ptsN: 999 }, 2048), false);
+     assert.equal(smallCap.set('a', { ptsN: 1 }, 600), true);
+     assert.equal(smallCap.set('b', { ptsN: 2 }, 600), true); // pushes totalBytes 1200 > 1024 -> evicts 'a'
+     assert.equal(smallCap.get('a'), null);
+     assert.deepEqual(smallCap.get('b'), { ptsN: 2 });
+     assert.equal(smallCap.stats().totalBytes, 600);
 });
