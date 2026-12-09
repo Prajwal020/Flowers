@@ -118,7 +118,8 @@ export function addStemCurve(PTS, surfSamples, a0, a1, a2, c0, c1, c2, root, rad
           const sh = (0.25 + 0.75 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.8, 1.15);
           const col1 = [colBase[0] * sh, colBase[1] * sh, colBase[2] * sh];
           const col0 = [col1[0] * 0.75, col1[1] * 0.78, col1[2] * 0.75];
-          PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand(), 0, delay, 1.0 - t]);
+          // Tag stem vertices with seed in [0, 0.22) so prefix LOD sorting keeps stems intact even on Low
+          PTS.put(p0, p1, p2, col0, col1, [0, 0, 0], [rand() * 0.22, 0, delay, 1.0 - t]);
           if (surfSamples && i % 40 === 0) surfSamples.push({ p0, p1, p2, delay, u: 1.0 - t });
      }
 }

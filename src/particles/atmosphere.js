@@ -3,6 +3,7 @@
  */
 
 import { rand, rnd, mix3, makeBufBuilder, resetSeed } from '../math/prng.js';
+import { sortBufferBySeed } from '../geometry/lod.js';
 
 /**
  * Generates gossamer thread segments pairing horizontally proximate sample points in spatial Y-bins.
@@ -63,5 +64,7 @@ export function buildAtmosphere(seed = 20261299) {
           RAIN.put(p0, drop, [0, 0, 0], col, col, [0, 0, 0], [sd, 0, ph, -5.0]);
           RAIN.put(p0, drop, [0, 0, 0], col, col, [0, 0, 0], [sd, 1, ph, -5.0]);
      }
+     sortBufferBySeed(FIRE);
+     sortBufferBySeed(RAIN, { isLines: true });
      return { FIRE, RAIN };
 }

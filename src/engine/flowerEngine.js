@@ -4,6 +4,8 @@
 
 import { TAU, STRIDE_FLOATS, LIGHT, resetSeed, hashSeed, createRng, rand, rnd, clamp, smooth, mix3, norm, cross, makeBufBuilder } from '../math/prng.js';
 import { frame, petalSurface, addStemCurve } from '../geometry/primitives.js';
+import { sortBufferBySeed, computePrefixCount, zoomDistanceFactor } from '../geometry/lod.js';
+import { SPECIES_LOD_MINIMUMS } from '../species/registry.js';
 import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
 import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
@@ -120,6 +122,10 @@ export function initFlower(cfg) {
           const palKey = currentPalette ? currentPalette.name : 'default';
           resetSeed(cfg.seed || hashSeed(`${cfg.slug}:${palKey}`));
           const built = cfg.buildScene(currentPalette);
+          sortBufferBySeed(built.PTS);
+          sortBufferBySeed(built.HAIR, { isLines: true });
+          sortBufferBySeed(built.CONN, { isLines: true });
+          sortBufferBySeed(built.POLLEN);
           B = {
                pts: uploadBuf(built.PTS),
                hair: uploadBuf(built.HAIR),
@@ -625,9 +631,9 @@ export function initFlower(cfg) {
           gl.uniform1f(U.uDur, morphDur);
           gl.uniform1f(U.uYOff, yOff);
           gl.uniform1f(U.uInk, inkVal);
-          if (U.uPtsKeep) gl.uniform1f(U.uPtsKeep, qSpec.ptsScale);
-          if (U.uLineKeep) gl.uniform1f(U.uLineKeep, qSpec.lineScale);
-          if (U.uAtmoKeep) gl.uniform1f(U.uAtmoKeep, Math.min(1.0, qSpec.atmoScale * (prefs.atmoDensity ?? 1.0)));
+          if (U.uPtsKeep) gl.uniform1f(U.uPtsKeep, 1.0);
+          if (U.uLineKeep) gl.uniform1f(U.uLineKeep, 1.0);
+          if (U.uAtmoKeep) gl.uniform1f(U.uAtmoKeep, 1.0);
           if (U.uMotion) gl.uniform1f(U.uMotion, motionVal);
           if (U.uWind) gl.uniform1f(U.uWind, prefs.windStrength ?? 1.0);
           if (U.uGlow) gl.uniform1f(U.uGlow, prefs.glowIntensity ?? 1.0);
@@ -656,7 +662,18 @@ export function initFlower(cfg) {
 
           const theme = THEMES[themeIdx];
           const inkVal = transparent ? 0.0 : theme.ink;
+          const lodMin = SPECIES_LOD_MINIMUMS[cfg.slug] || SPECIES_LOD_MINIMUMS.default;
+          const zFactor = zoomDistanceFactor(currentZoom, qSpec.ptsScale);
+          const activePtsN = computePrefixCount(B.pts.n, qSpec.ptsScale, lodMin.pts, { zoomLod: zFactor });
+          const activeConnN = computePrefixCount(B.conn.n, qSpec.lineScale, lodMin.conn, { isLines: true, zoomLod: zFactor });
+          const activeHairN = computePrefixCount(B.hair.n, qSpec.lineScale, lodMin.hair, { isLines: true, zoomLod: zFactor });
+          const activePollenN = computePrefixCount(B.pollen.n, qSpec.ptsScale, lodMin.pollen, { zoomLod: zFactor });
+          const atmoRatio = Math.min(1.0, qSpec.atmoScale * (prefs.atmoDensity ?? 1.0));
+          const activeRainN = computePrefixCount(atmoBufs.rain.n, atmoRatio, 40, { isLines: true });
+          const activeFireN = computePrefixCount(atmoBufs.fire.n, atmoRatio, 30);
+
           let drawCalls = 0;
+          let submittedVerts = 0;
 
           gl.depthMask(true);
           gl.colorMask(true, true, true, true);
@@ -676,10 +693,11 @@ export function initFlower(cfg) {
           gl.depthMask(true);
           gl.uniform1f(progPts.U.uAlpha, 1.0);
           gl.uniform1f(progPts.U.uBias, 0.0);
-          if (B.pts.n > 0) {
+          if (activePtsN > 0) {
                bind(B.pts, progPts.loc);
-               gl.drawArrays(gl.POINTS, 0, B.pts.n);
+               gl.drawArrays(gl.POINTS, 0, activePtsN);
                drawCalls++;
+               submittedVerts += activePtsN;
           }
 
           gl.useProgram(progLine.p);
@@ -687,20 +705,22 @@ export function initFlower(cfg) {
           gl.enable(gl.BLEND);
           gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
           gl.depthMask(false);
-          if (B.conn.n > 0) {
+          if (activeConnN > 0) {
                const baseConn = cfg.connAlpha !== undefined ? cfg.connAlpha : (0.07 + 0.14 * smooth(0.15, 0.9, bloom));
                gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? baseConn * 1.15 : baseConn);
                gl.uniform1f(progLine.U.uBias, 0.0);
                bind(B.conn, progLine.loc);
-               gl.drawArrays(gl.LINES, 0, B.conn.n);
+               gl.drawArrays(gl.LINES, 0, activeConnN);
                drawCalls++;
+               submittedVerts += activeConnN;
           }
-          if (B.hair.n > 0) {
+          if (activeHairN > 0) {
                gl.uniform1f(progLine.U.uAlpha, cfg.hairAlpha !== undefined ? cfg.hairAlpha : 0.72);
                gl.uniform1f(progLine.U.uBias, 0.004);
                bind(B.hair, progLine.loc);
-               gl.drawArrays(gl.LINES, 0, B.hair.n);
+               gl.drawArrays(gl.LINES, 0, activeHairN);
                drawCalls++;
+               submittedVerts += activeHairN;
           }
           if (B.extra && B.extra.n > 0) {
                const exA = typeof cfg.extraAlpha === 'function' ? cfg.extraAlpha(bloom, dynamicState) : (cfg.extraAlpha !== undefined ? cfg.extraAlpha : 0.85);
@@ -710,35 +730,39 @@ export function initFlower(cfg) {
                     bind(B.extra, progLine.loc);
                     gl.drawArrays(cfg.extraMode === 'POINTS' ? gl.POINTS : gl.LINES, 0, B.extra.n);
                     drawCalls++;
+                    submittedVerts += B.extra.n;
                }
           }
-          if (atmoIdx === 2 && !reducedMotion) {
+          if (atmoIdx === 2 && !reducedMotion && activeRainN > 0) {
                gl.uniform1f(progLine.U.uAlpha, inkVal > 0.5 ? 0.34 : 0.28);
                gl.uniform1f(progLine.U.uBias, 0.006);
                bind(atmoBufs.rain, progLine.loc);
-               gl.drawArrays(gl.LINES, 0, atmoBufs.rain.n);
+               gl.drawArrays(gl.LINES, 0, activeRainN);
                drawCalls++;
+               submittedVerts += activeRainN;
           }
 
           gl.useProgram(progPts.p);
           setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, inkVal, qSpec, motionVal, t, bloom, currentZoom, pulse);
           gl.blendFuncSeparate(gl.SRC_ALPHA, inkVal > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          if (B.pollen.n > 0) {
+          if (activePollenN > 0) {
                gl.uniform1f(progPts.U.uAlpha, inkVal > 0.5 ? 0.72 : 0.85);
                gl.uniform1f(progPts.U.uBias, 0.006);
                bind(B.pollen, progPts.loc);
-               gl.drawArrays(gl.POINTS, 0, B.pollen.n);
+               gl.drawArrays(gl.POINTS, 0, activePollenN);
                drawCalls++;
+               submittedVerts += activePollenN;
           }
-          if (atmoIdx === 1) {
+          if (atmoIdx === 1 && activeFireN > 0) {
                gl.uniform1f(progPts.U.uAlpha, 0.92);
                gl.uniform1f(progPts.U.uBias, 0.008);
                bind(atmoBufs.fire, progPts.loc);
-               gl.drawArrays(gl.POINTS, 0, atmoBufs.fire.n);
+               gl.drawArrays(gl.POINTS, 0, activeFireN);
                drawCalls++;
+               submittedVerts += activeFireN;
           }
           gl.colorMask(true, true, true, true);
-          return drawCalls;
+          return { drawCalls, submittedVerts };
      }
 
      function frameLoop(now) {
@@ -773,15 +797,15 @@ export function initFlower(cfg) {
                cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom: currentZoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
           }
 
-          const drawCalls = renderScene({ transparent: false });
+          const frameRender = renderScene({ transparent: false });
 
           const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden });
           if (winDone && prefs.perfOpen && B) {
-               const m = perfMgr.formatHUD(B, cv.width, cv.height, DPR);
+               const m = perfMgr.formatHUD(B, cv.width, cv.height, DPR, frameRender.submittedVerts);
                ui.perfOverlay.textContent =
                     `FPS: ${m.currentFps.toFixed(1)} (avg ${m.avgFps.toFixed(1)}) · ${m.frameMs.toFixed(1)} ms\n` +
                     `Quality: ${prefs.quality === 'auto' ? 'Auto (' + m.spec.label + ')' : m.spec.label} · ${m.canvasW}×${m.canvasH} @${m.dpr.toFixed(2)}x\n` +
-                    `Active: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${drawCalls}`;
+                    `Submitted: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${frameRender.drawCalls}`;
           }
           rafId = requestAnimationFrame(frameLoop);
      }

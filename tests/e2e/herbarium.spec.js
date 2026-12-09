@@ -423,6 +423,48 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           expect(Math.abs(sigA.lit - sigB.lit)).toBeLessThan(sigA.lit * 0.25);
           expect(sigA.rMean).toBeGreaterThan(sigA.bMean * 0.9); // Crimson-pink dominant hue on Stargazer
      });
+
+     test('true prefix LOD cuts submitted drawArrays vertices cleanly on Low (<=35%) and Medium (<=70%) without resetting bloom', async ({ page }) => {
+          await page.addInitScript(() => {
+               const spy = { frameVerts: 0, draws: 0, lastFrameVerts: 0 };
+               window.__LOD_SPY = spy;
+               const orig = HTMLCanvasElement.prototype.getContext;
+               HTMLCanvasElement.prototype.getContext = function (type) {
+                    const gl = orig.apply(this, arguments);
+                    if (!gl || (type !== 'webgl' && type !== 'experimental-webgl') || gl.__lodHooked) return gl;
+                    gl.__lodHooked = true;
+                    const da = gl.drawArrays;
+                    gl.drawArrays = function (m, f, c) { spy.frameVerts += c; spy.draws++; return da.apply(this, arguments); };
+                    const cl = gl.clear;
+                    gl.clear = function () { if (spy.draws > 0) spy.lastFrameVerts = spy.frameVerts; spy.frameVerts = 0; spy.draws = 0; return cl.apply(this, arguments); };
+                    return gl;
+               };
+          });
+          await page.goto('/LilyBloom.html');
+          await page.locator('#bloomRange').evaluate(el => {
+               el.value = '1000';
+               el.dispatchEvent(new Event('input', { bubbles: true }));
+               el.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+          const waitTwoFrames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 40)))));
+          await page.locator('#settingsBtn').click();
+          await page.locator('.seg-btn[data-qual="ultra"]').click();
+          await waitTwoFrames();
+          const ultraVerts = await page.evaluate(() => window.__LOD_SPY.lastFrameVerts);
+
+          await page.locator('.seg-btn[data-qual="medium"]').click();
+          await waitTwoFrames();
+          const medVerts = await page.evaluate(() => window.__LOD_SPY.lastFrameVerts);
+
+          await page.locator('.seg-btn[data-qual="low"]').click();
+          await waitTwoFrames();
+          const lowVerts = await page.evaluate(() => window.__LOD_SPY.lastFrameVerts);
+
+          expect(ultraVerts).toBeGreaterThan(300000);
+          expect(medVerts / ultraVerts).toBeLessThanOrEqual(0.70);
+          expect(lowVerts / ultraVerts).toBeLessThanOrEqual(0.35);
+          await expect(page.locator('#stageLabel')).toHaveText('100%');
+     });
 });
 
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {

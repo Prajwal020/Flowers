@@ -380,6 +380,27 @@ export const SPECIES_CATALOG = [
      }
 ];
 
+export const SPECIES_LOD_MINIMUMS = Object.freeze({
+     'lily-bloom': { pts: 38000, hair: 2200, conn: 1200, pollen: 160 },
+     'spider-lily': { pts: 24000, hair: 1800, conn: 1000, pollen: 120 },
+     lotus: { pts: 26000, hair: 1200, conn: 1000, pollen: 120 },
+     dandelion: { pts: 22000, hair: 1000, conn: 500, pollen: 120 },
+     wisteria: { pts: 36000, hair: 2400, conn: 1400, pollen: 140 },
+     sakura: { pts: 26000, hair: 1400, conn: 1000, pollen: 120 },
+     passionflower: { pts: 22000, hair: 1200, conn: 900, pollen: 120 },
+     dahlia: { pts: 34000, hair: 1200, conn: 1000, pollen: 120 },
+     'morning-glory': { pts: 22000, hair: 900, conn: 700, pollen: 120 },
+     sunflower: { pts: 28000, hair: 1200, conn: 900, pollen: 120 },
+     'bird-of-paradise': { pts: 20000, hair: 700, conn: 500, pollen: 100 },
+     'bleeding-heart': { pts: 18000, hair: 700, conn: 500, pollen: 100 },
+     'queen-of-the-night': { pts: 26000, hair: 1400, conn: 900, pollen: 120 },
+     hydrangea: { pts: 30000, hair: 900, conn: 700, pollen: 120 },
+     'venus-flytrap': { pts: 22000, hair: 700, conn: 500, pollen: 100 },
+     'velvet-rose': { pts: 32000, hair: 1000, conn: 900, pollen: 120 },
+     'fern-fungi': { pts: 24000, hair: 900, conn: 700, pollen: 120 },
+     default: { pts: 10000, hair: 500, conn: 300, pollen: 60 }
+});
+
 export const TOUR_SLIDES = [...SPECIES_CATALOG]
      .sort((a, b) => a.tourOrder - b.tourOrder)
      .map(s => ({ id: s.id, file: s.file, name: s.name, latin: s.latin, botany: s.botany }));

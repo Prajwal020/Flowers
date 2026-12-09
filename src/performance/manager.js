@@ -3,8 +3,8 @@
  */
 
 export const QUALITY_PRESETS = Object.freeze({
-     low: { label: 'Low', targetFps: 30, ptsScale: 0.40, lineScale: 0.30, atmoScale: 0.35, dprCap: 1.0 },
-     medium: { label: 'Medium', targetFps: 60, ptsScale: 0.70, lineScale: 0.60, atmoScale: 0.65, dprCap: 1.5 },
+     low: { label: 'Low', targetFps: 30, ptsScale: 0.34, lineScale: 0.28, atmoScale: 0.34, dprCap: 1.0 },
+     medium: { label: 'Medium', targetFps: 60, ptsScale: 0.68, lineScale: 0.58, atmoScale: 0.65, dprCap: 1.5 },
      ultra: { label: 'Ultra', targetFps: 60, ptsScale: 1.00, lineScale: 1.00, atmoScale: 1.00, dprCap: 2.0 }
 });
 
@@ -88,16 +88,18 @@ export function createPerformanceManager(prefs, { now = performance.now(), initi
                }
                return true;
           },
-          formatHUD(buffers, canvasW, canvasH, dpr) {
+          formatHUD(buffers, canvasW, canvasH, dpr, submittedVertsOverride = null) {
                const spec = getSpec();
                const extraN = buffers.extra ? buffers.extra.n : 0;
                const totalVerts = buffers.pts.n + buffers.hair.n + buffers.conn.n + buffers.pollen.n + extraN;
-               const activeVerts = Math.round(
-                    buffers.pts.n * spec.ptsScale +
-                    (buffers.hair.n + buffers.conn.n) * spec.lineScale +
-                    buffers.pollen.n * spec.ptsScale +
-                    extraN
-               );
+               const activeVerts = submittedVertsOverride !== null
+                    ? submittedVertsOverride
+                    : Math.round(
+                         buffers.pts.n * spec.ptsScale +
+                         (buffers.hair.n + buffers.conn.n) * spec.lineScale +
+                         buffers.pollen.n * spec.ptsScale +
+                         extraN
+                    );
                return { currentFps, avgFps, frameMs, spec, activeVerts, totalVerts, canvasW, canvasH, dpr };
           }
      };
