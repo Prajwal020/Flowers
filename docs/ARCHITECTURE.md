@@ -6,10 +6,12 @@ Nocturne Herbarium renders 17 procedural botanical species on the GPU using **We
 
 ```mermaid
 flowchart TD
-    HTML["17 Flower Pages / Bouquet / Tour / index.html"] --> Engine["src/engine/flowerEngine.js"]
+    HTML["17 Flower Pages / Garden / Designer / Bouquet / Tour / Ambient / index.html"] --> Engine["src/engine/flowerEngine.js"]
     HTML --> Registry["src/species/registry.js"]
     Bouquet["Bouquet.html"] --> Composer["src/bouquet/composer.js"]
     Bouquet --> Share["src/storage/share.js"]
+    Garden["Garden.html"] --> GardenComp["src/garden/composer.js"]
+    Designer["Designer.html"] --> CustomGen["src/designer/generator.js"]
 
     Engine --> Math["src/math/prng.js"]
     Engine --> Geom["src/geometry/primitives.js"]
@@ -20,8 +22,14 @@ flowchart TD
     Engine --> Perf["src/performance/manager.js"]
     Engine --> Audio["src/audio/engine.js"]
     Engine --> HUD["src/ui/hud.js"]
+    Engine --> Exporter["src/export/mediaExporter.js"]
     Engine --> Prefs["src/storage/prefs.js"]
+    Engine --> Collections["src/storage/collections.js"]
+    HUD --> PWA["src/storage/pwa.js -> sw.js"]
 
+    GardenComp --> Composer
+    GardenComp --> CustomGen
+    Composer --> CustomGen
     Composer --> Math
     Composer --> Geom
     Composer --> Atmo

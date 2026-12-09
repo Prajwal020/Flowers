@@ -2,6 +2,13 @@
 
 All notable engineering and experience changes to **Nocturne Herbarium** are documented in this file.
 
+## [2.0.0] — Phase 5: Production Polish, SEO, PWA, Visual Regression & Release
+
+### Added
+- **SEO & Discoverability (`robots.txt`, `sitemap.xml`, `scripts/apply-seo-pwa.mjs`):** Canonical URLs, unique descriptions, Open Graph metadata (`assets/og-preview.png` `1200×630`), Twitter/X summary cards, rasterized `192×192` & `512×512` icons across all 23 HTML pages, and `Schema.org/WebApplication` JSON-LD structured data on `index.html`.
+- **Optional Progressive Web App (`manifest.webmanifest`, `sw.js`, `src/storage/pwa.js`):** Versioned cache (`nocturne-herbarium-v2.0.0`) using network-first fetches for HTML/JS/CSS to avoid stale modules while offering offline fallback for visited scenes and crisp fragment-link safety.
+- **Visual & Accessibility Verification (`tests/e2e/herbarium.spec.js`, `scripts/capture-assets.mjs`):** Added automated Playwright visual showcase captures under `assets/screenshots/`, keyboard focus outline & ARIA dialog checks, deterministic cross-OS WebGL chromatic/coverage verification, and resolved top-right/bottom-dock overlap edge cases across Studio and Bouquet layouts.
+
 ## [2.0.0-alpha.4] — Phase 4: Personal Garden, Custom Flower Studio, Ambient Mode & Export Studio
 
 ### Added

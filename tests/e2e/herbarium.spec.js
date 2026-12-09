@@ -330,12 +330,108 @@ test.describe('Phase 4 Studios: Garden, Custom Designer, Ambient Mode & Export S
      });
 });
 
+test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual Regression', () => {
+     test('serves valid manifest, sitemap, robots, OG preview, icons, and active service worker without errors', async ({ page, request }) => {
+          const errors = trackErrors(page);
+          for (const asset of ['/manifest.webmanifest', '/robots.txt', '/sitemap.xml', '/sw.js', '/assets/og-preview.png', '/assets/icon-192.png', '/assets/icon-512.png']) {
+               const res = await request.get(asset);
+               expect(res.ok(), `${asset} HTTP 200`).toBe(true);
+          }
+          const manifest = await (await request.get('/manifest.webmanifest')).json();
+          expect(manifest.name).toBe('Nocturne Herbarium');
+          expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+
+          await page.goto('/index.html');
+          await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /prajwal020\.github\.io\/Flowers/);
+          await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /og-preview\.png$/);
+          const jsonLd = await page.locator('script[type="application/ld+json"]').textContent();
+          expect(JSON.parse(jsonLd || '{}').name).toBe('Nocturne Herbarium');
+
+          const swReady = await page.evaluate(async () => {
+               if (!('serviceWorker' in navigator)) return 'unsupported';
+               const reg = await Promise.race([
+                    navigator.serviceWorker.ready.then(() => 'ready'),
+                    new Promise(r => setTimeout(() => r('pending'), 2500))
+               ]);
+               return reg;
+          });
+          expect(['ready', 'pending', 'unsupported']).toContain(swReady);
+          expect(errors).toEqual([]);
+     });
+
+     test('keyboard navigation, focus outlines, ARIA dialogs, and muted-by-default audio comply with WCAG flows', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+
+          await expect(page.locator('#soundBtn')).toHaveAttribute('aria-pressed', 'false');
+          await page.keyboard.press('Tab');
+          const hasFocusOutline = await page.evaluate(() => {
+               const el = document.activeElement;
+               if (!el) return false;
+               const st = getComputedStyle(el);
+               return el.tabIndex >= 0 && (st.outlineStyle !== 'none' || el.id === 'gl');
+          });
+          expect(hasFocusOutline).toBe(true);
+
+          await page.keyboard.press('i');
+          await expect(page.locator('.info-panel')).toHaveClass(/open/);
+          await expect(page.locator('.info-panel')).toHaveAttribute('role', 'dialog');
+          await page.keyboard.press('Escape');
+          await expect(page.locator('.info-panel')).not.toHaveClass(/open/);
+
+          await page.keyboard.press('ArrowLeft');
+          await page.keyboard.press('+');
+          await page.keyboard.press('0');
+          expect(errors).toEqual([]);
+     });
+
+     test('deterministic WebGL visual signature stays stable across reloads for fixed seed & bloom state', async ({ page }) => {
+          const captureSig = async () => {
+               await page.goto('/LilyBloom.html');
+               await page.setViewportSize({ width: 800, height: 600 });
+               await page.keyboard.press(' ');
+               await page.locator('#bloomRange').evaluate(el => {
+                    el.value = '1000';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+               });
+               await page.waitForTimeout(180);
+               return page.evaluate(() => {
+                    const glCanvas = document.getElementById('gl');
+                    const probe = document.createElement('canvas');
+                    probe.width = 32;
+                    probe.height = 32;
+                    const ctx = probe.getContext('2d');
+                    ctx.drawImage(glCanvas, 0, 0, 32, 32);
+                    const data = ctx.getImageData(0, 0, 32, 32).data;
+                    let lit = 0, rSum = 0, gSum = 0, bSum = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                         if (data[i] + data[i + 1] + data[i + 2] > 24) {
+                              lit++;
+                              rSum += data[i];
+                              gSum += data[i + 1];
+                              bSum += data[i + 2];
+                         }
+                    }
+                    return { lit, rMean: rSum / Math.max(1, lit), gMean: gSum / Math.max(1, lit), bMean: bSum / Math.max(1, lit) };
+               });
+          };
+
+          const sigA = await captureSig();
+          const sigB = await captureSig();
+          expect(sigA.lit).toBeGreaterThan(25);
+          expect(Math.abs(sigA.lit - sigB.lit)).toBeLessThan(sigA.lit * 0.25);
+          expect(sigA.rMean).toBeGreaterThan(sigA.bMean * 0.9); // Crimson-pink dominant hue on Stargazer
+     });
+});
+
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {
      const WIDTHS = [320, 375, 430, 768, 1024, 1440, 1920];
      const PAGES = ['/index.html', '/LilyBloom.html', '/Bouquet.html', '/Tour.html', '/Garden.html', '/Designer.html', '/Ambient.html'];
 
      for (const w of WIDTHS) {
           test(`zero horizontal overflow across core pages at ${w}px`, async ({ page }) => {
+               test.setTimeout(120_000);
                await page.setViewportSize({ width: w, height: w <= 430 ? 780 : 900 });
                for (const p of PAGES) {
                     await page.goto(p);

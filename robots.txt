@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://prajwal020.github.io/Flowers/sitemap.xml

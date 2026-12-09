@@ -5,6 +5,27 @@
      <meta charset="utf-8">
      <meta name="viewport" content="width=device-width,initial-scale=1">
      <title>Nocturne Herbarium — Living Point-Line Flowers</title>
+          <!-- SEO & PWA Metadata -->
+     <meta name="description" content="Interactive WebGL procedural botanical gallery featuring 17 mathematical flower species, My Botanical Garden, Custom Flower Studio, Bouquet Creator, and Ambient Mode.">
+     <meta name="theme-color" content="#06060b">
+     <link rel="canonical" href="https://prajwal020.github.io/Flowers/">
+     <link rel="manifest" href="manifest.webmanifest">
+     <link rel="icon" type="image/svg+xml" href="favicon.svg">
+     <link rel="icon" href="favicon.ico" sizes="any">
+     <link rel="apple-touch-icon" href="assets/icon-192.png">
+     <meta property="og:type" content="website">
+     <meta property="og:site_name" content="Nocturne Herbarium">
+     <meta property="og:title" content="Nocturne Herbarium — 17 Living Procedural 3D Botanical Species">
+     <meta property="og:description" content="Interactive WebGL procedural botanical gallery featuring 17 mathematical flower species, My Botanical Garden, Custom Flower Studio, Bouquet Creator, and Ambient Mode.">
+     <meta property="og:url" content="https://prajwal020.github.io/Flowers/">
+     <meta property="og:image" content="https://prajwal020.github.io/Flowers/assets/og-preview.png">
+     <meta property="og:image:width" content="1200">
+     <meta property="og:image:height" content="630">
+     <meta name="twitter:card" content="summary_large_image">
+     <meta name="twitter:title" content="Nocturne Herbarium — 17 Living Procedural 3D Botanical Species">
+     <meta name="twitter:description" content="Interactive WebGL procedural botanical gallery featuring 17 mathematical flower species, My Botanical Garden, Custom Flower Studio, Bouquet Creator, and Ambient Mode.">
+     <meta name="twitter:image" content="https://prajwal020.github.io/Flowers/assets/og-preview.png">
+     <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Nocturne Herbarium","url":"https://prajwal020.github.io/Flowers/","applicationCategory":"DesignApplication","operatingSystem":"Any (WebGL Browser)","license":"https://opensource.org/licenses/MIT","description":"Interactive WebGL procedural botanical gallery featuring 17 mathematical flower species, My Botanical Garden, Custom Flower Studio, Bouquet Creator, and Ambient Mode."}</script>
      <style>
           :root {
                --bg: #030306;
@@ -99,9 +120,19 @@
 
           .experiences {
                display: grid;
-               grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+               grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
                gap: 16px;
                margin-bottom: 28px;
+          }
+
+          @media (max-width: 640px) {
+               .experiences {
+                    grid-template-columns: 1fr;
+               }
+               .exp-card {
+                    flex-direction: column;
+                    align-items: flex-start;
+               }
           }
 
           .exp-card {
@@ -507,6 +538,8 @@
      <script type="module">
           import { SPECIES_CATALOG as FLOWERS } from './src/species/registry.js';
           import { loadPrefs } from './src/storage/prefs.js';
+          import { registerPWA } from './src/storage/pwa.js';
+          registerPWA();
 
           const grid = document.getElementById('grid');
           const emptyState = document.getElementById('emptyState');

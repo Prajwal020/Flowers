@@ -6,6 +6,16 @@ An interactive procedural WebGL botanical museum, digital art gallery, and perso
 
 ---
 
+## Visual Showcase
+
+![Nocturne Herbarium Gallery Showcase](assets/screenshots/gallery.png)
+
+| Specimen Unfurling (*Lily*) | My Botanical Garden | Custom Flower Studio | Bouquet Composer |
+| :---: | :---: | :---: | :---: |
+| ![Stargazer Lily](assets/screenshots/lily.png) | ![Botanical Garden](assets/screenshots/garden.png) | ![Custom Flower Designer](assets/screenshots/designer.png) | ![Bouquet Studio](assets/screenshots/bouquet.png) |
+
+---
+
 ## Core Experiences
 
 | Page | Purpose |
@@ -100,13 +110,30 @@ Nocturne Herbarium uses native browser **ES Modules** under [`src/`](src/) with 
 │   ├── storage/prefs.js                  # Versioned nh_prefs_v1 preferences & favorites
 │   ├── storage/share.js                  # Validated #v=2 gift/bouquet serialization & legacy ?picks support
 │   └── ui/hud.js                         # XSS-safe HUD, Field Notes, Atmosphere & WebGL fallback
+├── assets/
+│   ├── og-preview.png, icon-192.png, icon-512.png
+│   └── screenshots/                      # Automated Chromium WebGL captures
+├── manifest.webmanifest, sw.js           # Optional offline PWA shell & cache worker
+├── robots.txt, sitemap.xml               # Search engine & static deployment metadata
 ├── scripts/
 │   ├── dev-server.mjs                    # Local static ES module HTTP server
-│   ├── check-integrity.mjs               # Syntax, link integrity & zero-innerHTML scanner
+│   ├── check-integrity.mjs               # Syntax, link integrity, JSON-LD & zero-innerHTML scanner
+│   ├── capture-assets.mjs                # Automated screenshot, OG image & icon renderer
+│   ├── apply-seo-pwa.mjs                 # Consistent SEO & manifest meta injector
 │   └── run-e2e.mjs                       # Ephemeral server test harness for Playwright
 └── tests/
     ├── unit/*.test.js                    # Node.js built-in ES module unit tests
-    └── e2e/herbarium.spec.js             # Playwright Chromium WebGL, security & responsive tests
+    └── e2e/herbarium.spec.js             # Playwright Chromium WebGL, PWA, a11y & responsive tests
+```
+
+```mermaid
+flowchart LR
+    Gallery["Gallery / Studios (23 HTML Pages)"] --> Engine["flowerEngine.js (WebGL Lifecycle)"]
+    Engine --> Geometry["primitives.js & composer.js"]
+    Engine --> Shaders["shaders.js (3-Stage Bezier Morph)"]
+    Engine --> Perf["performance/manager.js (Low/Med/Ultra/Auto)"]
+    Engine --> Exporter["export/mediaExporter.js (4K PNG / Alpha / WebM)"]
+    Engine --> Storage["storage/ (Prefs, Backup JSON, URL #v=2, PWA)"]
 ```
 
 ### Adaptive Quality Scaling
@@ -139,17 +166,25 @@ To run the full verification suite (`devDependencies` include only `@playwright/
 
 ```bash
 npm install
-npm run check       # Syntax, link resolution, and zero-innerHTML enforcement
-npm run test:unit   # Node.js unit tests (18 tests across math, geometry, bloom, perf, storage & bouquet)
-npm run test:e2e    # Playwright Chromium WebGL, gifting, a11y & 320px-1920px viewport suite
+npm run check       # Syntax, link resolution, JSON-LD, and zero-innerHTML enforcement
+npm run test:unit   # Node.js unit tests across math, geometry, bloom, perf, storage, garden & designer
+npm run test:e2e    # Playwright Chromium WebGL, gifting, a11y, SEO/PWA & 320px-1920px viewport suite
 ```
+
+### Deployment
+
+This project is 100% static ES Modules and runs directly on **GitHub Pages** (`Settings -> Pages -> Deploy from main / root`) or any static CDN without a build step or server runtime.
 
 ---
 
-## Browser Compatibility & Static Hosting Notes
+## Browser Compatibility, Limitations & Roadmap
 
 - **Supported Browsers:** Modern Chromium (Chrome/Edge), Firefox, and Safari with WebGL1 enabled. If hardware WebGL is disabled or lost cleanly via GPU reset, pages display a clean recovery notice or fallback screen.
-- **Privacy & Shared Links:** Personalized bouquets encode state solely in the browser URL fragment (`#v=2&...`) so dedication notes are excluded from static HTTP server requests. However, shared URLs are **unencrypted** and readable by anyone with the link, and static hosting cannot dynamically generate unique per-gift Open Graph preview images.
+- **PWA & Offline Support:** Installs via [`manifest.webmanifest`](manifest.webmanifest) with [`sw.js`](sw.js) using network-first caching for HTML/JS/CSS (preventing stale ES modules online while caching visited scenes for offline viewing).
+- **WebM Video Export:** Uses browser-native `MediaRecorder` + `canvas.captureStream` where supported, automatically clamping capture bounds and restoring full viewport state on finish or abort; browsers lacking native `captureStream` gracefully disable WebM recording while retaining high-resolution and transparent PNG exports.
+- **Static Hosting & Ambient Scope:** Personalized gift and garden URL fragments (`#v=2&...`) remain client-side and unencrypted; static hosting cannot synthesize server-rendered per-gift Open Graph previews, and Ambient Mode renders inside an open browser tab/fullscreen window (it does not replace operating-system desktop wallpapers).
+- **Suggested GitHub Topics:** `webgl`, `glsl`, `generative-art`, `procedural-generation`, `creative-coding`, `computational-art`, `computer-graphics`, `botanical-art`, `digital-gifting`, `javascript`, `interactive-art`.
+- **Future Roadmap:** Interactive WebAudio Spatial Mixer per Garden Zone, GLTF point-cloud mesh exporter, and downloadable standalone single-file gift cards.
 
 ---
 

@@ -4,6 +4,7 @@
 
 import { ATMOS_PRESETS } from '../storage/prefs.js';
 import { SPECIES_CATALOG } from '../species/registry.js';
+import { registerPWA } from '../storage/pwa.js';
 
 export function mkEl(tag, cls, text) {
      const el = document.createElement(tag);
@@ -324,6 +325,7 @@ export function buildHUD(cfg, palettes, prefs) {
 
      hud.append(announcer, toast, topLeft, hint, settingsPanel, exportPanel, infoPanel, perfOverlay, dock);
      document.body.appendChild(hud);
+     registerPWA();
 
      return {
           hud, announcer, toast, dock, bloomRange, stageLabel, statusText, speciesMeta,

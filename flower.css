@@ -381,6 +381,12 @@ input[type="range"]::-webkit-slider-thumb:hover {
      color: #ff9da8;
 }
 
+body:has(.studio-toggle-pill) .hint,
+body:has(.ambient-wake-pill) .hint,
+body:has(.top-right-pills) .hint {
+     display: none;
+}
+
 .studio-toggle-pill {
      position: fixed;
      top: calc(18px + env(safe-area-inset-top));

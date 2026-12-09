@@ -39,6 +39,11 @@ for (const f of allFiles) {
           scripts.forEach((m, idx) => {
                if (m[0].includes('src=')) return;
                const code = m[1];
+               if (m[0].includes('application/ld+json')) {
+                    try { JSON.parse(code); passed++; }
+                    catch (e) { failed++; console.error(`JSON-LD FAIL ${f}#ld${idx}:`, e.message); }
+                    return;
+               }
                if (m[0].includes('type="module"')) {
                     const stripped = code.replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm, '');
                     try { new vm.Script(stripped, { filename: `${f}#mod${idx}` }); passed++; }
