@@ -16,6 +16,8 @@ export const ATMOS_PRESETS = Object.freeze({
 export const DEFAULT_PREFS = Object.freeze({
      v: 1,
      quality: 'auto',
+     fpsCap: 60,
+     batterySaver: false,
      ambientVol: 0.35,
      chimeVol: 0.50,
      perfOpen: false,
@@ -48,6 +50,8 @@ export function sanitizePrefs(parsed) {
      return {
           v: 1,
           quality: ['auto', 'low', 'medium', 'ultra'].includes(parsed.quality) ? parsed.quality : DEFAULT_PREFS.quality,
+          fpsCap: [0, 30, 60].includes(Number(parsed.fpsCap)) ? Number(parsed.fpsCap) : DEFAULT_PREFS.fpsCap,
+          batterySaver: Boolean(parsed.batterySaver),
           ambientVol: Number.isFinite(parsed.ambientVol) ? clamp(parsed.ambientVol, 0, 1) : DEFAULT_PREFS.ambientVol,
           chimeVol: Number.isFinite(parsed.chimeVol) ? clamp(parsed.chimeVol, 0, 1) : DEFAULT_PREFS.chimeVol,
           perfOpen: Boolean(parsed.perfOpen),

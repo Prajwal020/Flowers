@@ -10,7 +10,7 @@ import { addGossamerWeb, buildAtmosphere } from '../particles/atmosphere.js';
 import { ATMOS_PRESETS, loadPrefs, savePrefs, toggleFavoriteSpecies } from '../storage/prefs.js';
 import { exportAllUserData, importAllUserData, resetUserPreferences, deleteAllLocalData } from '../storage/collections.js';
 import { exportPngSnapshot, getSupportedVideoMime, startWebmRecording } from '../export/mediaExporter.js';
-import { QUALITY_PRESETS, createPerformanceManager } from '../performance/manager.js';
+import { QUALITY_PRESETS, createPerformanceManager, generateBenchmarkReport } from '../performance/manager.js';
 import { createSoundEngine } from '../audio/engine.js';
 import { BASE_VS, FS_PTS, FS_LINE, createShaderProgram } from '../webgl/shaders.js';
 import { createBloomController } from './bloomController.js';
@@ -48,6 +48,15 @@ export function initFlower(cfg) {
           renderWebGLFallback(cfg.title);
           return null;
      }
+
+     const dbgExt = gl.getExtension('WEBGL_debug_renderer_info');
+     const gpuRenderer = dbgExt
+          ? (gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER) || 'WebGL 1.0')
+          : (gl.getParameter(gl.RENDERER) || 'WebGL 1.0');
+     const timerExt = gl.getExtension('EXT_disjoint_timer_query');
+     const gpuTimerStatus = timerExt
+          ? 'Disabled (EXT_disjoint_timer_query present, not queried to avoid pipeline stalls)'
+          : 'Unavailable (no WebGL timer ext)';
 
      const prefs = loadPrefs();
      const ui = buildHUD(cfg, cfg.palettes, prefs);
@@ -291,8 +300,40 @@ export function initFlower(cfg) {
           prefs.perfOpen = !prefs.perfOpen;
           savePrefs(prefs);
           ui.perfOverlay.classList.toggle('open', prefs.perfOpen);
+          ui.perfOverlay.setAttribute('aria-hidden', prefs.perfOpen ? 'false' : 'true');
           ui.perfToggleBtn.textContent = prefs.perfOpen ? 'On' : 'Off';
           ui.perfToggleBtn.classList.toggle('active', prefs.perfOpen);
+          if (prefs.perfOpen) updatePerfHUD();
+     }
+
+     function syncCapAndBatteryUI() {
+          Object.keys(ui.fpsBtns).forEach(k => {
+               const active = Number(k) === Number(prefs.fpsCap ?? 60);
+               ui.fpsBtns[k].classList.toggle('active', active);
+               ui.fpsBtns[k].setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          ui.batSaverBtn.textContent = prefs.batterySaver ? 'On' : 'Off';
+          ui.batSaverBtn.classList.toggle('active', Boolean(prefs.batterySaver));
+          ui.batSaverBtn.setAttribute('aria-pressed', prefs.batterySaver ? 'true' : 'false');
+     }
+
+     function setFpsCap(fKey) {
+          prefs.fpsCap = [0, 30, 60].includes(Number(fKey)) ? Number(fKey) : 60;
+          savePrefs(prefs);
+          syncCapAndBatteryUI();
+          if (scheduler) scheduler.requestDirtyFrame();
+          if (prefs.perfOpen) updatePerfHUD();
+          notify(`Frame cap: ${prefs.fpsCap === 0 ? 'Native' : prefs.fpsCap + ' FPS'}`);
+     }
+
+     function toggleBatterySaver() {
+          prefs.batterySaver = !prefs.batterySaver;
+          savePrefs(prefs);
+          resize();
+          syncCapAndBatteryUI();
+          if (scheduler) scheduler.requestDirtyFrame();
+          if (prefs.perfOpen) updatePerfHUD();
+          notify(`Battery Saver: ${prefs.batterySaver ? 'On (30 FPS, 1× DPR)' : 'Off'}`);
      }
 
      function toggleFullscreen() {
@@ -387,6 +428,8 @@ export function initFlower(cfg) {
      ui.fullBtn.addEventListener('click', toggleFullscreen);
 
      Object.keys(ui.qualBtns).forEach(k => ui.qualBtns[k].addEventListener('click', () => setQuality(k)));
+     Object.keys(ui.fpsBtns).forEach(k => ui.fpsBtns[k].addEventListener('click', () => setFpsCap(Number(k))));
+     ui.batSaverBtn.addEventListener('click', toggleBatterySaver);
      Object.keys(ui.presetBtns).forEach(pKey => {
           ui.presetBtns[pKey].addEventListener('click', () => {
                const p = ATMOS_PRESETS[pKey];
@@ -404,6 +447,23 @@ export function initFlower(cfg) {
      });
 
      ui.perfToggleBtn.addEventListener('click', togglePerfOverlay);
+     const downloadDiagnostics = ext => {
+          const report = generateBenchmarkReport(buildDiagnosticsSnapshot());
+          const content = ext === 'csv' ? report.csv : report.json;
+          const mime = ext === 'csv' ? 'text/csv' : 'application/json';
+          const blob = new Blob([content], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `nocturne-diag-${cfg.slug || 'scene'}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          notify(`Exported diagnostics ${ext.toUpperCase()}`);
+     };
+     ui.perfExportJsonBtn.addEventListener('click', () => downloadDiagnostics('json'));
+     ui.perfExportCsvBtn.addEventListener('click', () => downloadDiagnostics('csv'));
      ui.windRange.addEventListener('input', () => {
           prefs.windStrength = clamp(Number(ui.windRange.value) / 100, 0, 2);
           savePrefs(prefs);
@@ -503,6 +563,7 @@ export function initFlower(cfg) {
                }
                Object.assign(prefs, loadPrefs());
                setQuality(prefs.quality);
+               syncCapAndBatteryUI();
                sound.setVolumes(prefs.ambientVol, prefs.chimeVol);
                notify(`Restored ${res.counts.favorites} favorites, ${res.counts.customFlowers} flowers, ${res.counts.savedGardens} gardens`);
           } catch (_) {
@@ -514,6 +575,8 @@ export function initFlower(cfg) {
           const resetP = resetUserPreferences();
           Object.assign(prefs, resetP);
           setQuality(prefs.quality);
+          syncCapAndBatteryUI();
+          resize();
           ui.windRange.value = String(Math.round(prefs.windStrength * 100));
           ui.atmoRange.value = String(Math.round(prefs.atmoDensity * 100));
           ui.glowRange.value = String(Math.round(prefs.glowIntensity * 100));
@@ -603,6 +666,7 @@ export function initFlower(cfg) {
           contextLost = false;
           initGPU();
           resize();
+          perfMgr.resetWindow();
           if (scheduler) scheduler.resume();
           notify('Graphics context restored');
      }, sigOpt);
@@ -612,6 +676,7 @@ export function initFlower(cfg) {
                if (scheduler) scheduler.suspend();
                sound.suspend();
           } else if (!contextLost && !canvasOffscreen) {
+               perfMgr.resetWindow();
                sound.resume();
                if (scheduler) scheduler.resume();
           }
@@ -625,6 +690,7 @@ export function initFlower(cfg) {
                if (canvasOffscreen) {
                     if (scheduler) scheduler.suspend();
                } else if (!document.hidden && !contextLost) {
+                    perfMgr.resetWindow();
                     if (scheduler) scheduler.resume();
                }
           }, { threshold: 0.01 });
@@ -726,6 +792,8 @@ export function initFlower(cfg) {
 
           let drawCalls = 0;
           let submittedVerts = 0;
+          let pointsVerts = 0;
+          let lineVerts = 0;
 
           gl.depthMask(true);
           gl.colorMask(true, true, true, true);
@@ -750,6 +818,7 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.POINTS, 0, activePtsN);
                drawCalls++;
                submittedVerts += activePtsN;
+               pointsVerts += activePtsN;
           }
 
           gl.useProgram(progLine.p);
@@ -765,6 +834,7 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.LINES, 0, activeConnN);
                drawCalls++;
                submittedVerts += activeConnN;
+               lineVerts += activeConnN;
           }
           if (activeHairN > 0) {
                gl.uniform1f(progLine.U.uAlpha, cfg.hairAlpha !== undefined ? cfg.hairAlpha : 0.72);
@@ -773,6 +843,7 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.LINES, 0, activeHairN);
                drawCalls++;
                submittedVerts += activeHairN;
+               lineVerts += activeHairN;
           }
           if (B.extra && B.extra.n > 0) {
                const exA = typeof cfg.extraAlpha === 'function' ? cfg.extraAlpha(bloom, dynamicState) : (cfg.extraAlpha !== undefined ? cfg.extraAlpha : 0.85);
@@ -783,6 +854,8 @@ export function initFlower(cfg) {
                     gl.drawArrays(cfg.extraMode === 'POINTS' ? gl.POINTS : gl.LINES, 0, B.extra.n);
                     drawCalls++;
                     submittedVerts += B.extra.n;
+                    if (cfg.extraMode === 'POINTS') pointsVerts += B.extra.n;
+                    else lineVerts += B.extra.n;
                }
           }
           if (atmoIdx === 2 && !reducedMotion && activeRainN > 0) {
@@ -792,6 +865,7 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.LINES, 0, activeRainN);
                drawCalls++;
                submittedVerts += activeRainN;
+               lineVerts += activeRainN;
           }
 
           gl.useProgram(progPts.p);
@@ -803,6 +877,7 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.POINTS, 0, activePollenN);
                drawCalls++;
                submittedVerts += activePollenN;
+               pointsVerts += activePollenN;
           }
           if (atmoIdx === 1 && activeFireN > 0) {
                gl.uniform1f(progPts.U.uAlpha, 0.92);
@@ -811,9 +886,58 @@ export function initFlower(cfg) {
                gl.drawArrays(gl.POINTS, 0, activeFireN);
                drawCalls++;
                submittedVerts += activeFireN;
+               pointsVerts += activeFireN;
           }
           gl.colorMask(true, true, true, true);
-          return { drawCalls, submittedVerts };
+          return { drawCalls, submittedVerts, pointsVerts, lineVerts };
+     }
+
+     let lastFrameStats = { drawCalls: 0, submittedVerts: 0, pointsVerts: 0, lineVerts: 0 };
+
+     function buildDiagnosticsSnapshot() {
+          const emptyBuf = { pts: { n: 0 }, hair: { n: 0 }, conn: { n: 0 }, pollen: { n: 0 }, extra: null };
+          const m = perfMgr.formatHUD(B || emptyBuf, cv.width, cv.height, DPR, lastFrameStats.submittedVerts);
+          const atmoVerts = atmoBufs ? atmoBufs.fire.n + atmoBufs.rain.n : 0;
+          const gpuBufferBytes = (m.totalVerts + atmoVerts) * STRIDE_FLOATS * 4;
+          const activeBuffers = (B ? 4 + (B.extra ? 1 : 0) : 0) + (atmoBufs ? 2 : 0);
+          const activePrograms = (progPts ? 1 : 0) + (progLine ? 1 : 0);
+          const mem = typeof performance !== 'undefined' && performance.memory ? performance.memory : null;
+          return {
+               ...m,
+               species: cfg.slug || 'scene',
+               renderer: gpuRenderer,
+               qualityMode: prefs.quality,
+               activeTier: perfMgr.getActiveTier(),
+               fpsCap: prefs.fpsCap ?? 60,
+               batterySaver: Boolean(prefs.batterySaver),
+               pointsVerts: lastFrameStats.pointsVerts,
+               lineVerts: lastFrameStats.lineVerts,
+               drawCalls: lastFrameStats.drawCalls,
+               gpuBufferBytes,
+               activeBuffers,
+               activePrograms,
+               schedulerState: scheduler ? scheduler.getStateLabel() : 'none',
+               jsHeapUsedMB: mem ? Number((mem.usedJSHeapSize / 1048576).toFixed(1)) : null,
+               jsHeapLimitMB: mem ? Number((mem.jsHeapSizeLimit / 1048576).toFixed(0)) : null,
+               gpuTimerStatus
+          };
+     }
+
+     function updatePerfHUD() {
+          const d = buildDiagnosticsSnapshot();
+          const qualLabel = d.qualityMode === 'auto' ? `Auto (${d.spec.label})` : d.spec.label;
+          const capLabel = d.fpsCap === 0 ? 'Native' : String(d.fpsCap);
+          const mb = (d.gpuBufferBytes / 1048576).toFixed(2);
+          const heapStr = d.jsHeapUsedMB !== null ? `${d.jsHeapUsedMB} / ${d.jsHeapLimitMB} MB` : 'Unavailable';
+          ui.perfStatsBody.textContent =
+               `Renderer: ${d.renderer}\n` +
+               `[Measured] FPS: ${d.currentFps.toFixed(1)} (avg ${d.avgFps.toFixed(1)}) · med ${d.medianMs.toFixed(1)} ms · p95 ${d.p95Ms.toFixed(1)} ms\n` +
+               `[Measured] Quality: ${qualLabel} · Cap: ${capLabel} · Battery: ${d.batterySaver ? 'On' : 'Off'} · ${d.schedulerState}\n` +
+               `[Measured] Res: ${d.canvasW}×${d.canvasH} @${d.dpr.toFixed(2)}x · Draws: ${d.drawCalls}\n` +
+               `[Measured] Verts: ${d.activeVerts.toLocaleString()} / ${d.totalVerts.toLocaleString()} (pts ${d.pointsVerts.toLocaleString()} · lines ${d.lineVerts.toLocaleString()})\n` +
+               `[Measured] GPU Buffers: ${d.activeBuffers} (${mb} MB) · Programs: ${d.activePrograms}\n` +
+               `[Estimated] JS Heap: ${heapStr}\n` +
+               `[Unavailable] GPU Timer: ${d.gpuTimerStatus}`;
      }
 
      function runFrame(dt, now) {
@@ -846,21 +970,17 @@ export function initFlower(cfg) {
                cfg.onFrame({ dt, t, bloom, R, asp, fVal, zoom: currentZoom, yOff, mouse: camCtrl.mouse, state: dynamicState, B, gl, sound });
           }
 
-          const frameRender = renderScene({ transparent: false });
+          lastFrameStats = renderScene({ transparent: false });
 
           const winDone = perfMgr.recordFrame(now, { paused: st.paused, hidden: document.hidden });
           if (winDone && prefs.perfOpen && B) {
-               const m = perfMgr.formatHUD(B, cv.width, cv.height, DPR, frameRender.submittedVerts);
-               ui.perfOverlay.textContent =
-                    `FPS: ${m.currentFps.toFixed(1)} (avg ${m.avgFps.toFixed(1)}) · ${m.frameMs.toFixed(1)} ms\n` +
-                    `Quality: ${prefs.quality === 'auto' ? 'Auto (' + m.spec.label + ')' : m.spec.label} · ${m.canvasW}×${m.canvasH} @${m.dpr.toFixed(2)}x\n` +
-                    `Submitted: ${m.activeVerts.toLocaleString()} / ${m.totalVerts.toLocaleString()} verts · Draws: ${frameRender.drawCalls} · ${scheduler.getStateLabel()}`;
+               updatePerfHUD();
           }
      }
 
      scheduler = createRenderScheduler({
           onFrame: runFrame,
-          getFpsCap: () => perfMgr.getSpec().targetFps,
+          getFpsCap: () => perfMgr.getTargetFps(),
           getActivityState: () => {
                const st = bloomCtrl.getState();
                return {
@@ -908,6 +1028,7 @@ export function initFlower(cfg) {
 
      const engineApi = {
           destroy, bloomCtrl, camCtrl, perfMgr, sound, ui, triggerBloom, setAtmo, setTheme, setQuality,
+          setFpsCap, toggleBatterySaver, buildDiagnosticsSnapshot,
           rebuildBuffers, setCustomViewportSize, renderForExport, restoreCanvasSize, getMaxRenderSize,
           getQualityMode: () => prefs.quality,
           getCanvas: () => cv,
@@ -974,5 +1095,6 @@ export function initFlower(cfg) {
      });
 
      scheduler.start();
+     if (prefs.perfOpen && B) updatePerfHUD();
      return engineApi;
 }

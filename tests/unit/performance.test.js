@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUALITY_PRESETS, recommendQuality, createPerformanceManager } from '../../src/performance/manager.js';
+import {
+     QUALITY_PRESETS, recommendQuality, createPerformanceManager, generateBenchmarkReport
+} from '../../src/performance/manager.js';
 
 test('recommendQuality selects tier accurately across hardware profiles', () => {
      assert.equal(recommendQuality({ cores: 2, memory: 2, width: 375 }), 'low');
@@ -9,13 +11,14 @@ test('recommendQuality selects tier accurately across hardware profiles', () => 
      assert.equal(recommendQuality({ cores: 8, memory: 16, width: 1440 }), 'ultra');
 });
 
-test('performance manager uses hysteresis to avoid rapid oscillation', () => {
-     const prefs = { quality: 'auto', perfOpen: true };
+test('performance manager uses hysteresis, startup grace, and pause immunity', () => {
+     const prefs = { quality: 'auto', fpsCap: 60, batterySaver: false, perfOpen: true };
      const transitions = [];
      let now = 0;
      const pm = createPerformanceManager(prefs, {
           now,
           initialTier: 'ultra',
+          graceMs: 1500,
           onTierChange: tier => transitions.push(tier)
      });
 
@@ -26,16 +29,18 @@ test('performance manager uses hysteresis to avoid rapid oscillation', () => {
           }
      };
 
-     // Two slow windows (< 40 FPS = 36 frames over ~1.25s => ~28.8 FPS) should NOT downgrade yet
+     // First window ends inside startup grace (<1500ms) so it must not downgrade prematurely
+     pushWindow(36, 35); // +1260ms (< 1500ms grace)
+     // Two slow windows past grace (< 40 FPS) => still holds before 3rd slow window
      pushWindow(36, 35);
      pushWindow(36, 35);
      assert.equal(pm.getActiveTier(), 'ultra');
 
-     // Paused frames must never downgrade
+     // Paused frames must never trigger downgrade
      pushWindow(36, 35, { paused: true });
      assert.equal(pm.getActiveTier(), 'ultra');
 
-     // Third consecutive active slow window steps ultra -> medium
+     // Third active slow window past grace steps ultra -> medium
      pushWindow(36, 35);
      assert.equal(pm.getActiveTier(), 'medium');
      assert.deepEqual(transitions, ['medium']);
@@ -49,9 +54,28 @@ test('performance manager uses hysteresis to avoid rapid oscillation', () => {
      for (let w = 0; w < 4; w++) pushWindow(80, 16); // windows 2..5
      assert.equal(pm.getActiveTier(), 'ultra');
      assert.deepEqual(transitions, ['medium', 'ultra']);
+
+     const m = pm.getMetrics();
+     assert.ok(m.medianMs > 0 && m.p95Ms >= m.medianMs);
 });
 
-test('formatHUD computes scaled active vertex count', () => {
+test('battery saver and fpsCap modify effective render target and scaling', () => {
+     const prefs = { quality: 'ultra', fpsCap: 0, batterySaver: false };
+     const pm = createPerformanceManager(prefs, { now: 0 });
+     assert.equal(pm.getTargetFps(), 1000);
+     assert.equal(pm.getSpec().dprCap, 2.0);
+
+     prefs.fpsCap = 30;
+     assert.equal(pm.getTargetFps(), 30);
+
+     prefs.batterySaver = true;
+     prefs.fpsCap = 60;
+     assert.equal(pm.getTargetFps(), 30);
+     assert.equal(pm.getSpec().dprCap, 1.0);
+     assert.ok(pm.getSpec().atmoScale <= 0.45);
+});
+
+test('formatHUD and generateBenchmarkReport preserve measured vs estimated vs unavailable boundaries', () => {
      const pm = createPerformanceManager({ quality: 'low', perfOpen: true });
      const m = pm.formatHUD({
           pts: { n: 10000 },
@@ -63,4 +87,17 @@ test('formatHUD computes scaled active vertex count', () => {
      const low = QUALITY_PRESETS.low;
      assert.equal(m.totalVerts, 13500);
      assert.equal(m.activeVerts, Math.round(10500 * low.ptsScale + 3000 * low.lineScale));
+
+     const rep = generateBenchmarkReport({
+          ...m,
+          species: 'lily',
+          renderer: 'SwiftShader',
+          gpuTimerStatus: 'Unavailable (no WebGL timer ext)',
+          drawCalls: 5,
+          gpuBufferBytes: 123456
+     });
+     const parsed = JSON.parse(rep.json);
+     assert.equal(parsed.measured.drawCalls, 5);
+     assert.equal(parsed.unavailable.gpuTimerMs, null);
+     assert.match(rep.csv, /^capturedAt,species,renderer,/);
 });

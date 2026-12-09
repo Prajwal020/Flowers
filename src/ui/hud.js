@@ -181,6 +181,32 @@ export function buildHUD(cfg, palettes, prefs) {
      }
      qualRow.append(qualSeg);
 
+     const fpsRow = mkEl('div', 'setting-row');
+     fpsRow.append(mkEl('span', '', 'Frame Cap'));
+     const fpsSeg = mkEl('div', 'seg-group');
+     const fpsBtns = {};
+     for (const [fKey, fLabel] of [[30, '30 FPS'], [60, '60 FPS'], [0, 'Native']]) {
+          const active = Number(prefs.fpsCap ?? 60) === fKey;
+          const b = mkEl('button', 'seg-btn' + (active ? ' active' : ''), fLabel);
+          b.type = 'button';
+          b.dataset.fps = String(fKey);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          fpsBtns[fKey] = b;
+          fpsSeg.appendChild(b);
+     }
+     fpsRow.append(fpsSeg);
+
+     const batRow = mkEl('div', 'setting-row');
+     batRow.append(mkEl('span', '', 'Battery Saver'));
+     const batSaverBtn = makeBtn(
+          'batSaverBtn',
+          prefs.batterySaver ? 'On' : 'Off',
+          'Cap frame rate at 30 FPS and scale resolution & atmosphere for battery life',
+          'seg-btn' + (prefs.batterySaver ? ' active' : '')
+     );
+     batSaverBtn.setAttribute('aria-pressed', prefs.batterySaver ? 'true' : 'false');
+     batRow.append(batSaverBtn);
+
      const presetRow = mkEl('div', 'setting-row');
      presetRow.append(mkEl('span', '', 'Atmosphere'));
      const presetSeg = mkEl('div', 'seg-group');
@@ -226,7 +252,7 @@ export function buildHUD(cfg, palettes, prefs) {
      backupRow.append(backupSeg);
 
      settingsPanel.append(
-          sHead, qualRow, presetRow, perfRow,
+          sHead, qualRow, fpsRow, batRow, presetRow, perfRow,
           windCtrl.row, atmoCtrl.row, glowCtrl.row, spdCtrl.row,
           ambCtrl.row, chmCtrl.row, motionRow, mkEl('div', 'panel-divider'), backupRow
      );
@@ -321,7 +347,17 @@ export function buildHUD(cfg, palettes, prefs) {
      infoPanel.append(iHead, iTitle, iLatin, iBody);
 
      const perfOverlay = mkEl('div', 'perf-overlay' + (prefs.perfOpen ? ' open' : ''));
-     perfOverlay.setAttribute('aria-hidden', 'true');
+     perfOverlay.setAttribute('aria-hidden', prefs.perfOpen ? 'false' : 'true');
+     const perfHead = mkEl('div', 'perf-head');
+     perfHead.append(mkEl('span', '', 'Diagnostics (P)'));
+     const perfBtns = mkEl('div', 'seg-group');
+     const perfExportJsonBtn = makeBtn('perfExportJsonBtn', 'JSON', 'Download diagnostics telemetry as JSON', 'seg-btn');
+     const perfExportCsvBtn = makeBtn('perfExportCsvBtn', 'CSV', 'Download diagnostics telemetry as CSV', 'seg-btn');
+     perfBtns.append(perfExportJsonBtn, perfExportCsvBtn);
+     perfHead.append(perfBtns);
+     const perfStatsBody = mkEl('pre', 'perf-body', 'Sampling active frames...');
+     perfStatsBody.id = 'perfStatsBody';
+     perfOverlay.append(perfHead, perfStatsBody);
 
      hud.append(announcer, toast, topLeft, hint, settingsPanel, exportPanel, infoPanel, perfOverlay, dock);
      document.body.appendChild(hud);
@@ -331,9 +367,10 @@ export function buildHUD(cfg, palettes, prefs) {
           hud, announcer, toast, dock, bloomRange, stageLabel, statusText, speciesMeta,
           pauseBtn, speedBtn, rebloomBtn, actionBtn, atmoBtn, themeBtn, soundBtn,
           favBtn, infoBtn, closeInfoBtn, infoPanel, iBody,
-          settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, presetBtns, perfToggleBtn,
+          settingsBtn, closeSetBtn, fullBtn, settingsPanel, qualBtns, fpsBtns, batSaverBtn, presetBtns, perfToggleBtn,
           windRange: windCtrl.input, atmoRange: atmoCtrl.input, glowRange: glowCtrl.input, speedRange: spdCtrl.input,
-          ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, snapBtn,
+          ambVolRange: ambCtrl.input, chmVolRange: chmCtrl.input, motionBadge, perfOverlay, perfStatsBody,
+          perfExportJsonBtn, perfExportCsvBtn, snapBtn,
           exportBtn, exportPanel, closeExportBtn, eResSelect, eModeBtns, eCardInput,
           exportPngBtn, recordWebmBtn, exportStatus,
           backupExportBtn, backupImportBtn, backupFileInput, resetPrefsBtn, clearDataBtn

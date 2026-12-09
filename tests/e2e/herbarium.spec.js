@@ -547,6 +547,42 @@ test.describe('Phase 5: SEO, PWA, Keyboard Accessibility & Deterministic Visual 
           const afterWake = await page.evaluate(() => window.__DRAW_TOTAL);
           expect(afterWake).toBeGreaterThan(afterIdle);
      });
+
+     test('diagnostics HUD separates measured vs unavailable metrics, exports JSON, and battery saver scales DPR', async ({ browser }) => {
+          const context = await browser.newContext({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 2 });
+          const page = await context.newPage();
+          const errors = trackErrors(page);
+          await page.goto('/LilyBloom.html');
+
+          await page.locator('#settingsBtn').click();
+          await page.locator('.seg-btn[data-qual="ultra"]').click();
+          await page.locator('.seg-btn[data-fps="30"]').click();
+          await page.locator('#perfToggleBtn').click();
+          await page.locator('#batSaverBtn').click();
+          await page.locator('#closeSetBtn').click();
+
+          await expect(page.locator('#perfStatsBody')).toContainText('[Measured] FPS:');
+          await expect(page.locator('#perfStatsBody')).toContainText('[Unavailable] GPU Timer:');
+          await expect(page.locator('#perfStatsBody')).toContainText('Battery: On');
+
+          // With Battery Saver on at 800x600@2x, DPR must clamp down to 1.0x => canvas width == 800
+          const cw = await page.locator('#gl').evaluate(el => el.width);
+          expect(cw).toBe(800);
+
+          const [dl] = await Promise.all([
+               page.waitForEvent('download'),
+               page.locator('#perfExportJsonBtn').click()
+          ]);
+          expect(dl.suggestedFilename()).toContain('nocturne-diag-lily');
+
+          // Reload confirms persisted fpsCap=30 and batterySaver=On
+          await page.reload();
+          await page.locator('#settingsBtn').click();
+          await expect(page.locator('.seg-btn[data-fps="30"]')).toHaveAttribute('aria-pressed', 'true');
+          await expect(page.locator('#batSaverBtn')).toHaveAttribute('aria-pressed', 'true');
+          expect(errors).toEqual([]);
+          await context.close();
+     });
 });
 
 test.describe('Responsive Viewport Sweep (320px to 1920px)', () => {

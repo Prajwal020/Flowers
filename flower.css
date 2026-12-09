@@ -623,22 +623,42 @@ body:has(.top-right-pills) .hint {
      position: fixed;
      bottom: calc(76px + env(safe-area-inset-bottom));
      left: 16px;
+     max-width: min(360px, calc(100vw - 24px));
      padding: 9px 12px;
      border-radius: 12px;
      background: var(--glass-strong);
      border: 1px solid var(--border);
      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
      font-size: 10px;
-     line-height: 1.5;
+     line-height: 1.45;
      color: var(--text);
      pointer-events: none;
      display: none;
      z-index: 25;
-     white-space: pre;
 }
 
 .perf-overlay.open {
      display: block;
+}
+
+.perf-head {
+     display: flex;
+     align-items: center;
+     justify-content: space-between;
+     gap: 10px;
+     margin-bottom: 5px;
+     color: var(--muted);
+}
+
+.perf-head button {
+     pointer-events: auto;
+}
+
+.perf-body {
+     margin: 0;
+     white-space: pre;
+     overflow-x: auto;
+     font: inherit;
 }
 
 .toast {

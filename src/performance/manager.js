@@ -1,5 +1,5 @@
 /**
- * @fileoverview Adaptive quality presets, device heuristic recommendation, and hysteresis FPS stabilization.
+ * @fileoverview Adaptive quality presets, battery saver scaling, percentile telemetry, and hysteresis FPS stabilization.
  */
 
 export const QUALITY_PRESETS = Object.freeze({
@@ -21,27 +21,82 @@ export function recommendQuality({
      return 'ultra';
 }
 
+function computePercentiles(samples, count) {
+     if (count <= 0) return { medianMs: 16.7, p95Ms: 16.7 };
+     const copy = [];
+     for (let i = 0; i < count; i++) copy.push(samples[i]);
+     copy.sort((a, b) => a - b);
+     const mid = Math.floor(copy.length / 2);
+     const medianMs = copy.length % 2 === 1 ? copy[mid] : (copy[mid - 1] + copy[mid]) * 0.5;
+     const p95Idx = Math.min(copy.length - 1, Math.floor(copy.length * 0.95));
+     return { medianMs, p95Ms: copy[p95Idx] };
+}
+
 /**
- * Tracks rolling 1.2s frame windows and stabilizes automatic quality transitions using hysteresis.
- * Downgrades require 3 consecutive slow windows (<40 FPS); upgrades require 5 fast windows (>=56 FPS) plus a 4.5s cooldown.
+ * Tracks rolling active-frame windows and frame-time percentiles, stabilizing automatic quality transitions
+ * using startup grace, pause/resume immunity, hysteresis counts, and cooldown windows.
  */
-export function createPerformanceManager(prefs, { now = performance.now(), initialTier, onTierChange } = {}) {
+export function createPerformanceManager(prefs, {
+     now = performance.now(),
+     initialTier,
+     graceMs = 1500,
+     onTierChange
+} = {}) {
      const autoTier = initialTier || recommendQuality();
      let activeTier = prefs.quality === 'auto' ? autoTier : prefs.quality;
+     let startNow = now;
      let fpsWindowFrames = 0;
      let fpsWindowStart = now;
+     let lastFrameNow = now;
      let currentFps = 60;
      let avgFps = 60;
      let frameMs = 16.7;
+     let medianMs = 16.7;
+     let p95Ms = 16.7;
      let slowWindows = 0;
      let fastWindows = 0;
      let lastTierSwitch = now;
 
-     const getSpec = () => QUALITY_PRESETS[activeTier] || QUALITY_PRESETS.medium;
+     const RING_CAP = 60;
+     const frameDeltas = new Float32Array(RING_CAP);
+     let ringIdx = 0;
+     let ringCount = 0;
+
+     const getSpec = () => {
+          const base = QUALITY_PRESETS[activeTier] || QUALITY_PRESETS.medium;
+          const userCap = prefs.fpsCap;
+          const baseTarget = prefs.batterySaver
+               ? 30
+               : (userCap === 0
+                    ? 1000
+                    : (userCap === 30 || userCap === 60
+                         ? Math.min(userCap, activeTier === 'low' ? 30 : userCap)
+                         : base.targetFps));
+          if (!prefs.batterySaver) {
+               return { ...base, targetFps: baseTarget, batterySaver: false };
+          }
+          return {
+               ...base,
+               targetFps: 30,
+               ptsScale: Math.min(base.ptsScale, 0.52),
+               lineScale: Math.min(base.lineScale, 0.48),
+               atmoScale: Math.min(base.atmoScale, 0.45),
+               dprCap: Math.min(base.dprCap, 1.0),
+               batterySaver: true
+          };
+     };
+
+     function resetWindow(curNow = (typeof performance !== 'undefined' ? performance.now() : lastFrameNow)) {
+          fpsWindowFrames = 0;
+          fpsWindowStart = curNow;
+          lastFrameNow = curNow;
+     }
 
      return {
           getActiveTier: () => activeTier,
           getSpec,
+          getTargetFps: () => getSpec().targetFps,
+          resetWindow,
           setQualityMode(qKey) {
                prefs.quality = qKey;
                activeTier = qKey === 'auto' ? autoTier : qKey;
@@ -50,8 +105,25 @@ export function createPerformanceManager(prefs, { now = performance.now(), initi
                lastTierSwitch = typeof performance !== 'undefined' ? performance.now() : lastTierSwitch;
                if (onTierChange) onTierChange(activeTier, getSpec());
           },
-          getMetrics: () => ({ currentFps, avgFps, frameMs, activeTier }),
-          recordFrame(curNow, { paused = false, hidden = false } = {}) {
+          getMetrics: () => ({
+               currentFps, avgFps, frameMs, medianMs, p95Ms, sampleCount: ringCount, activeTier
+          }),
+          recordFrame(curNow, { paused = false, hidden = false, idle = false } = {}) {
+               const dtMs = curNow - lastFrameNow;
+               lastFrameNow = curNow;
+
+               if (paused || hidden || idle) {
+                    fpsWindowFrames = 0;
+                    fpsWindowStart = curNow;
+                    return false;
+               }
+
+               if (dtMs > 0.5 && dtMs <= 250) {
+                    frameDeltas[ringIdx] = dtMs;
+                    ringIdx = (ringIdx + 1) % RING_CAP;
+                    if (ringCount < RING_CAP) ringCount++;
+               }
+
                fpsWindowFrames++;
                const elapsed = (curNow - fpsWindowStart) / 1000;
                if (elapsed < 1.2) return false;
@@ -59,10 +131,14 @@ export function createPerformanceManager(prefs, { now = performance.now(), initi
                currentFps = fpsWindowFrames / elapsed;
                avgFps = avgFps * 0.65 + currentFps * 0.35;
                frameMs = (elapsed / fpsWindowFrames) * 1000;
+               const pct = computePercentiles(frameDeltas, ringCount);
+               medianMs = pct.medianMs;
+               p95Ms = pct.p95Ms;
                fpsWindowFrames = 0;
                fpsWindowStart = curNow;
 
-               if (prefs.quality === 'auto' && !paused && !hidden) {
+               const pastGrace = (curNow - startNow) >= graceMs;
+               if (prefs.quality === 'auto' && pastGrace) {
                     if (currentFps < 40) {
                          slowWindows++;
                          fastWindows = 0;
@@ -88,19 +164,85 @@ export function createPerformanceManager(prefs, { now = performance.now(), initi
                }
                return true;
           },
-          formatHUD(buffers, canvasW, canvasH, dpr, submittedVertsOverride = null) {
+          formatHUD(buffers, canvasW, canvasH, dpr, stats = null) {
                const spec = getSpec();
                const extraN = buffers.extra ? buffers.extra.n : 0;
                const totalVerts = buffers.pts.n + buffers.hair.n + buffers.conn.n + buffers.pollen.n + extraN;
-               const activeVerts = submittedVertsOverride !== null
-                    ? submittedVertsOverride
+               const submittedOverride = typeof stats === 'number'
+                    ? stats
+                    : (stats && typeof stats.submittedVerts === 'number' ? stats.submittedVerts : null);
+               const activeVerts = submittedOverride !== null
+                    ? submittedOverride
                     : Math.round(
                          buffers.pts.n * spec.ptsScale +
                          (buffers.hair.n + buffers.conn.n) * spec.lineScale +
                          buffers.pollen.n * spec.ptsScale +
                          extraN
                     );
-               return { currentFps, avgFps, frameMs, spec, activeVerts, totalVerts, canvasW, canvasH, dpr };
+               return {
+                    currentFps, avgFps, frameMs, medianMs, p95Ms,
+                    spec, activeVerts, totalVerts, canvasW, canvasH, dpr
+               };
           }
+     };
+}
+
+/**
+ * Formats structured JSON and CSV benchmark telemetry cleanly distinguishing measured vs estimated vs unavailable fields.
+ */
+export function generateBenchmarkReport(snapshot) {
+     const payload = {
+          schema: 'nocturne-herbarium-diagnostics',
+          v: 1,
+          capturedAt: new Date().toISOString(),
+          species: snapshot.species || 'unknown',
+          renderer: snapshot.renderer || 'WebGL',
+          measured: {
+               fps: Number((snapshot.currentFps || 0).toFixed(2)),
+               avgFps: Number((snapshot.avgFps || 0).toFixed(2)),
+               frameMs: Number((snapshot.frameMs || 0).toFixed(2)),
+               medianMs: Number((snapshot.medianMs || 0).toFixed(2)),
+               p95Ms: Number((snapshot.p95Ms || 0).toFixed(2)),
+               qualityMode: snapshot.qualityMode || 'auto',
+               activeTier: snapshot.activeTier || 'medium',
+               fpsCap: snapshot.fpsCap === 0 ? 'native' : snapshot.fpsCap,
+               batterySaver: Boolean(snapshot.batterySaver),
+               canvasWidth: snapshot.canvasW || 0,
+               canvasHeight: snapshot.canvasH || 0,
+               dpr: Number((snapshot.dpr || 1).toFixed(3)),
+               submittedVerts: snapshot.activeVerts || 0,
+               totalVerts: snapshot.totalVerts || 0,
+               pointsVerts: snapshot.pointsVerts || 0,
+               lineVerts: snapshot.lineVerts || 0,
+               drawCalls: snapshot.drawCalls || 0,
+               gpuBufferBytes: snapshot.gpuBufferBytes || 0,
+               activeBuffers: snapshot.activeBuffers || 0,
+               activePrograms: snapshot.activePrograms || 0,
+               schedulerState: snapshot.schedulerState || 'unknown'
+          },
+          estimated: {
+               jsHeapUsedMB: snapshot.jsHeapUsedMB ?? null,
+               jsHeapLimitMB: snapshot.jsHeapLimitMB ?? null
+          },
+          unavailable: {
+               gpuTimerMs: null,
+               reason: snapshot.gpuTimerStatus || 'EXT_disjoint_timer_query unavailable'
+          }
+     };
+     const m = payload.measured;
+     const cols = [
+          'capturedAt', 'species', 'renderer', 'qualityMode', 'activeTier', 'fpsCap', 'batterySaver',
+          'fps', 'avgFps', 'medianMs', 'p95Ms', 'submittedVerts', 'totalVerts',
+          'pointsVerts', 'lineVerts', 'drawCalls', 'gpuBufferBytes', 'canvasWidth', 'canvasHeight', 'dpr'
+     ];
+     const vals = [
+          payload.capturedAt, payload.species, `"${String(payload.renderer).replace(/"/g, '""')}"`,
+          m.qualityMode, m.activeTier, m.fpsCap, m.batterySaver,
+          m.fps, m.avgFps, m.medianMs, m.p95Ms, m.submittedVerts, m.totalVerts,
+          m.pointsVerts, m.lineVerts, m.drawCalls, m.gpuBufferBytes, m.canvasWidth, m.canvasHeight, m.dpr
+     ];
+     return {
+          json: JSON.stringify(payload, null, 2),
+          csv: `${cols.join(',')}\n${vals.join(',')}\n`
      };
 }
