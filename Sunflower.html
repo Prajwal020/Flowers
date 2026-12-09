@@ -179,7 +179,27 @@
                slug: 'sunflower',
                title: 'Helianthus',
                latin: 'Sunflower · Tracks Cursor Light',
-               hint: 'Move cursor to guide sun-tracking head<br>Drag to orbit · Scroll zoom · R re-bloom · A atmo · T theme',
+               hintLine1: 'Move cursor or press B to turn sun angle · Drag/Arrows orbit',
+               hintLine2: 'Scroll/Pinch zoom · R re-bloom · A atmo · T theme · P stats',
+               action: {
+                    label: 'Turn Light',
+                    title: 'Cycle heliotropic sunlight direction (B)',
+                    onTrigger: ({ mouse, sound, notify }) => {
+                         if (!mouse) return;
+                         const dirs = [
+                              { name: 'Morning East', x: -0.75, y: -0.30 },
+                              { name: 'Midday Zenith', x: 0.0, y: -0.68 },
+                              { name: 'Golden West', x: 0.78, y: -0.25 },
+                              { name: 'Evening Dusk', x: 0.0, y: 0.15 }
+                         ];
+                         window._sunDirIdx = ((window._sunDirIdx || 0) + 1) % dirs.length;
+                         const d = dirs[window._sunDirIdx];
+                         mouse.tx = d.x; mouse.ty = d.y;
+                         mouse.ndcX = d.x; mouse.ndcY = -d.y;
+                         if (sound) sound.chime(window._sunDirIdx, 0.07);
+                         notify(`Sun angle: ${d.name}`);
+                    }
+               },
                palettes: PALETTES,
                buildScene,
                bloomDuration: 6.6,

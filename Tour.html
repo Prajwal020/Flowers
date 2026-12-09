@@ -12,6 +12,12 @@
                -webkit-user-select: none;
           }
 
+          .btn:focus-visible,
+          a.btn:focus-visible {
+               outline: 2px solid #f7a8c2;
+               outline-offset: 2px;
+          }
+
           html,
           body {
                margin: 0;
@@ -130,22 +136,46 @@
                     flex-shrink: 0;
                }
           }
+
+          @media (max-width: 350px) {
+               .tour-bar {
+                    padding: 5px 8px;
+                    gap: 4px;
+               }
+               .btn,
+               a.btn {
+                    font-size: 10px;
+                    padding: 5px 8px;
+               }
+               .tour-title {
+                    font-size: 10px;
+               }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+               iframe {
+                    transition-duration: 0.12s;
+               }
+               .progress-fill {
+                    transition: none;
+               }
+          }
      </style>
 </head>
 
 <body>
-     <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+     <div class="progress-track" role="progressbar" aria-label="Slide duration progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="progressFill"></div></div>
      <iframe id="stage" title="Flower Bloom Stage"></iframe>
 
-     <div class="tour-bar">
+     <nav class="tour-bar" aria-label="Botanical tour controls">
           <a class="btn" href="index.html">← Gallery</a>
-          <button class="btn" id="prevBtn">← Prev</button>
-          <span class="tour-title" id="tourInfo">1 / 17</span>
-          <button class="btn" id="nextBtn">Next →</button>
-          <button class="btn" id="pauseTourBtn">Pause Tour</button>
-          <button class="btn" id="speedBtn" title="Cycle dwell time">13s</button>
+          <button type="button" class="btn" id="prevBtn" title="Previous flower (Left Arrow)">← Prev</button>
+          <span class="tour-title" id="tourInfo" aria-live="polite">1 / 17</span>
+          <button type="button" class="btn" id="nextBtn" title="Next flower (Right Arrow)">Next →</button>
+          <button type="button" class="btn" id="pauseTourBtn" aria-pressed="false" title="Pause / Resume Tour (Space)">Pause Tour</button>
+          <button type="button" class="btn" id="speedBtn" title="Cycle dwell time">13s</button>
           <a class="btn" id="openDirect" href="LilyBloom.html">Open Standalone</a>
-     </div>
+     </nav>
 
      <script>
           const TOUR = [
@@ -170,34 +200,45 @@
 
           const stage = document.getElementById('stage');
           const tourInfo = document.getElementById('tourInfo');
+          const progressTrack = document.querySelector('.progress-track');
           const progressFill = document.getElementById('progressFill');
           const pauseTourBtn = document.getElementById('pauseTourBtn');
           const speedBtn = document.getElementById('speedBtn');
           const openDirect = document.getElementById('openDirect');
 
+          const reduceQuery = typeof window.matchMedia === 'function'
+               ? window.matchMedia('(prefers-reduced-motion: reduce)')
+               : { matches: false };
+          let reducedMotion = Boolean(reduceQuery.matches);
+
           const DURATIONS = [13, 18, 26];
-          let durIdx = 0;
+          let durIdx = reducedMotion ? 2 : 0;
+          speedBtn.textContent = `${DURATIONS[durIdx]}s`;
           let idx = 0;
           let elapsed = 0;
           let paused = false;
           let switching = false;
+          let fadeTimerA = 0, fadeTimerB = 0, rafId = 0;
 
           function loadSlide(newIdx) {
                idx = (newIdx + TOUR.length) % TOUR.length;
                const item = TOUR[idx];
                switching = true;
+               clearTimeout(fadeTimerA);
+               clearTimeout(fadeTimerB);
                stage.classList.add('fading');
-               setTimeout(() => {
+               fadeTimerA = setTimeout(() => {
                     stage.src = `${item.file}?embed=1`;
                     tourInfo.textContent = `Tour ${idx + 1} / ${TOUR.length} · ${item.name}`;
                     openDirect.href = item.file;
                     elapsed = 0;
                     progressFill.style.width = '0%';
-                    setTimeout(() => {
+                    progressTrack.setAttribute('aria-valuenow', '0');
+                    fadeTimerB = setTimeout(() => {
                          stage.classList.remove('fading');
                          switching = false;
-                    }, 180);
-               }, 650);
+                    }, reducedMotion ? 60 : 180);
+               }, reducedMotion ? 140 : 650);
           }
 
           document.getElementById('prevBtn').addEventListener('click', () => loadSlide(idx - 1));
@@ -205,6 +246,7 @@
           pauseTourBtn.addEventListener('click', () => {
                paused = !paused;
                pauseTourBtn.textContent = paused ? 'Resume Tour' : 'Pause Tour';
+               pauseTourBtn.setAttribute('aria-pressed', String(paused));
           });
           speedBtn.addEventListener('click', () => {
                durIdx = (durIdx + 1) % DURATIONS.length;
@@ -214,6 +256,13 @@
           addEventListener('keydown', e => {
                if (e.key === 'ArrowRight') loadSlide(idx + 1);
                else if (e.key === 'ArrowLeft') loadSlide(idx - 1);
+               else if (e.key === ' ') {
+                    const tag = document.activeElement && document.activeElement.tagName;
+                    if (tag !== 'BUTTON' && tag !== 'A') {
+                         e.preventDefault();
+                         pauseTourBtn.click();
+                    }
+               }
           });
 
           stage.src = `${TOUR[0].file}?embed=1`;
@@ -222,17 +271,39 @@
 
           let last = performance.now();
           function tick(now) {
-               const dt = Math.min(0.1, (now - last) / 1000);
+               if (document.hidden) return;
+               const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000));
                last = now;
                if (!paused && !switching) {
                     const dur = DURATIONS[durIdx];
                     elapsed += dt;
-                    progressFill.style.width = `${Math.min(100, (elapsed / dur) * 100)}%`;
+                    const pct = Math.min(100, (elapsed / dur) * 100);
+                    progressFill.style.width = `${pct}%`;
+                    progressTrack.setAttribute('aria-valuenow', String(Math.round(pct)));
                     if (elapsed >= dur) loadSlide(idx + 1);
                }
-               requestAnimationFrame(tick);
+               rafId = requestAnimationFrame(tick);
           }
-          requestAnimationFrame(tick);
+          rafId = requestAnimationFrame(tick);
+
+          document.addEventListener('visibilitychange', () => {
+               if (document.hidden) {
+                    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               } else if (!rafId) {
+                    last = performance.now();
+                    rafId = requestAnimationFrame(tick);
+               }
+          });
+
+          if (reduceQuery.addEventListener) {
+               reduceQuery.addEventListener('change', e => { reducedMotion = Boolean(e.matches); });
+          }
+
+          addEventListener('pagehide', () => {
+               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               clearTimeout(fadeTimerA);
+               clearTimeout(fadeTimerB);
+          });
      </script>
 </body>
 

@@ -231,8 +231,38 @@
           E.initFlower({
                slug: 'dandelion',
                title: 'Taraxacum',
-               latin: 'Dandelion · Sweep cursor over clock to blow seeds',
-               hint: 'Swipe across white clock to blow seeds<br>Drag to orbit · Scroll to zoom · R regrow · H hide UI',
+               latin: 'Dandelion · Sweep cursor or press B to blow seeds',
+               hintLine1: 'Swipe across white clock or press B to blow seeds · Drag/Arrows orbit',
+               hintLine2: 'Scroll/Pinch zoom · R regrow · A atmo · T theme · P stats',
+               action: {
+                    label: 'Blow Seeds',
+                    title: 'Release dandelion parachute seeds (B)',
+                    onTrigger: ({ bloom, state, sound, notify }) => {
+                         if (!state) return;
+                         if (bloom < 0.65) {
+                              notify('Seed clock is still forming');
+                              return;
+                         }
+                         let released = 0;
+                         for (const s of state.seeds) {
+                              if (!s.blown && released < 24) {
+                                   s.blown = true;
+                                   s.vel = [
+                                        s.dir[0] * 0.55 + rnd(0.25, 0.65),
+                                        0.52 + rnd(0.05, 0.35),
+                                        rnd(-0.22, 0.22)
+                                   ];
+                                   released++;
+                              }
+                         }
+                         if (released > 0) {
+                              if (sound) sound.chime(-1, 0.08);
+                              notify(`Released ${released} seeds`);
+                         } else {
+                              notify('All seeds drifted away — press R to regrow');
+                         }
+                    }
+               },
                palettes: PALETTES,
                buildScene,
                bloomDuration: 7.4,

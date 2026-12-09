@@ -12,6 +12,16 @@
                --text: rgba(255, 245, 248, 0.88);
                --muted: rgba(255, 245, 248, 0.48);
                --accent: #f35b88;
+               --focus-ring: #f7a8c2;
+          }
+
+          .back-link:focus-visible,
+          .btn:focus-visible,
+          .swatch:focus-visible,
+          input[type="range"]:focus-visible,
+          canvas:focus-visible {
+               outline: 2px solid var(--focus-ring);
+               outline-offset: 2px;
           }
 
           * {
@@ -307,11 +317,77 @@
                     width: 84px;
                }
           }
+
+          .toast {
+               position: fixed;
+               bottom: 84px;
+               left: 50%;
+               transform: translateX(-50%) translateY(6px);
+               z-index: 40;
+               padding: 7px 14px;
+               border-radius: 999px;
+               background: var(--glass);
+               border: 1px solid var(--border);
+               backdrop-filter: blur(12px);
+               color: var(--text);
+               font-size: 11px;
+               letter-spacing: 0.04em;
+               opacity: 0;
+               pointer-events: none;
+               transition: opacity 0.25s ease, transform 0.25s ease;
+          }
+
+          .toast.visible {
+               opacity: 1;
+               transform: translateX(-50%) translateY(0);
+          }
+
+          .webgl-fallback {
+               position: fixed;
+               inset: 0;
+               display: flex;
+               flex-direction: column;
+               align-items: center;
+               justify-content: center;
+               gap: 14px;
+               padding: 24px;
+               text-align: center;
+               background: #06060b;
+               color: var(--text);
+               z-index: 50;
+          }
+
+          .webgl-fallback h1 {
+               margin: 0;
+               font-weight: 400;
+               font-size: 22px;
+               letter-spacing: 0.14em;
+               text-transform: uppercase;
+          }
+
+          .webgl-fallback p {
+               margin: 0;
+               max-width: 440px;
+               color: var(--muted);
+               font-size: 13px;
+               line-height: 1.6;
+          }
+
+          @media (max-width: 350px) {
+               .top-left { left: 10px; top: calc(10px + env(safe-area-inset-top)); }
+               .title-tag h1 { font-size: 12px; letter-spacing: 0.16em; }
+               .dock { padding: 6px 8px; gap: 5px; }
+               .btn { padding: 6px 9px; font-size: 10px; }
+          }
+
+          @media (prefers-reduced-motion: reduce) {
+               *, *::before, *::after { transition-duration: 0.01ms !important; }
+          }
      </style>
 </head>
 
 <body>
-     <canvas id="gl"></canvas>
+     <canvas id="gl" tabindex="0" role="img" aria-label="Lilium interactive 3D WebGL bloom canvas"></canvas>
 
      <div class="hud" id="hud">
           <div class="top-left">
@@ -323,34 +399,50 @@
           </div>
 
           <div class="hint">
-               Drag to orbit · Scroll to zoom<br>
+               Drag/Arrows to orbit · Scroll/Pinch/+/- zoom · 0 reset<br>
                Click for pulse · R re-bloom · H hide UI
           </div>
 
-          <div class="dock active" id="dock">
-               <button class="btn primary" id="rebloomBtn" title="Replay bloom (R)">Re-bloom</button>
-               <button class="btn" id="pauseBtn" title="Pause / Resume (Space)">Pause</button>
+          <nav class="dock active" id="dock" aria-label="Lily controls">
+               <button type="button" class="btn primary" id="rebloomBtn" title="Replay bloom (R)">Re-bloom</button>
+               <button type="button" class="btn" id="pauseBtn" title="Pause / Resume (Space)" aria-pressed="false">Pause</button>
                <div class="sep"></div>
                <div class="scrubber">
-                    <label id="stageLabel">0%</label>
+                    <label id="stageLabel" for="bloomRange">0%</label>
                     <input id="bloomRange" type="range" min="0" max="1000" value="0" aria-label="Bloom progress">
                </div>
                <div class="sep"></div>
-               <div class="palettes" title="Botanical variety">
-                    <button class="swatch active" data-pal="stargazer" title="Stargazer" style="background: radial-gradient(circle at 35% 35%, #ff8cb0, #b80f40);"></button>
-                    <button class="swatch" data-pal="casablanca" title="Casablanca" style="background: radial-gradient(circle at 35% 35%, #ffffff, #a8bda2);"></button>
-                    <button class="swatch" data-pal="tiger" title="Tiger Sunset" style="background: radial-gradient(circle at 35% 35%, #ffd278, #e63b0f);"></button>
-                    <button class="swatch" data-pal="nightshade" title="Nightshade" style="background: radial-gradient(circle at 35% 35%, #e7baff, #54147a);"></button>
+               <div class="palettes" role="group" aria-label="Botanical color palettes">
+                    <button type="button" class="swatch active" data-pal="stargazer" title="Stargazer" aria-label="Stargazer palette" aria-pressed="true" style="background: radial-gradient(circle at 35% 35%, #ff8cb0, #b80f40);"></button>
+                    <button type="button" class="swatch" data-pal="casablanca" title="Casablanca" aria-label="Casablanca palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #ffffff, #a8bda2);"></button>
+                    <button type="button" class="swatch" data-pal="tiger" title="Tiger Sunset" aria-label="Tiger Sunset palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #ffd278, #e63b0f);"></button>
+                    <button type="button" class="swatch" data-pal="nightshade" title="Nightshade" aria-label="Nightshade palette" aria-pressed="false" style="background: radial-gradient(circle at 35% 35%, #e7baff, #54147a);"></button>
                </div>
                <div class="sep"></div>
-               <button class="btn" id="snapBtn" title="Save snapshot (S)">Save</button>
-          </div>
+               <button type="button" class="btn" id="snapBtn" title="Save snapshot (S)">Save</button>
+          </nav>
      </div>
+     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
      <script>
+          (() => {
           const TAU = Math.PI * 2;
           const cv = document.getElementById('gl');
-          const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+          let gl = null;
+          try {
+               gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true })
+                    || cv.getContext('experimental-webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+          } catch (_) { gl = null; }
+          if (!gl) {
+               const fb = document.createElement('div');
+               fb.className = 'webgl-fallback';
+               const h1 = document.createElement('h1'); h1.textContent = 'Lilium';
+               const p = document.createElement('p'); p.textContent = 'WebGL is unavailable or disabled in this browser. Enable hardware acceleration or open on a WebGL-capable device.';
+               const a = document.createElement('a'); a.className = 'back-link'; a.href = 'index.html'; a.textContent = '← Back to Gallery';
+               fb.append(h1, p, a);
+               document.body.appendChild(fb);
+               return;
+          }
 
           let _s = 20261110;
           function resetSeed(s = 20261110) { _s = s >>> 0; }
@@ -891,7 +983,7 @@
 attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
 attribute vec4 aSF;
 uniform mat3 uR;
-uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse;
+uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uPtsKeep, uLineKeep, uMotion;
 uniform vec2 uMouseNDC, uMouseVel;
 varying vec4 vC;
 varying float vMode;
@@ -917,6 +1009,13 @@ void main(){
   float uCoord = aSF.w;
 
   if (uCoord < -0.5) {
+    if (s > uPtsKeep) {
+      gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
+      gl_PointSize = 0.0;
+      vC = vec4(0.0);
+      vMode = 2.0;
+      return;
+    }
     // Floating pollen & twilight motes
     float isAmbient = step(uCoord, -1.5);
     float vis = mix(smoothstep(delay, delay + 0.18, uBloom), 1.0, isAmbient);
@@ -927,14 +1026,14 @@ void main(){
       vMode = 2.0;
       return;
     }
-    float life = fract(uT * mix(0.06, 0.032, isAmbient) + s * 13.7);
+    float life = fract(uT * mix(0.06, 0.032, isAmbient) * uMotion + s * 13.7);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 24.0);
-    p += 0.08 * flow(p * 1.3, uT * 0.9);
+    p += 0.08 * uMotion * flow(p * 1.3, uT * 0.9);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom) / w;
     float md = length(sp - uMouseNDC);
-    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 12.0) * 0.22;
+    q += vec3(uMouseVel.x, -uMouseVel.y, 0.25) * exp(-md * md * 12.0) * 0.22 * uMotion;
     w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + 0.22) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
     float fade = sin(life * 3.14159);
@@ -944,21 +1043,36 @@ void main(){
     return;
   }
 
+  if (s > uPtsKeep && uAlpha >= 0.99) {
+    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
+    gl_PointSize = 0.0;
+    vC = vec4(0.0);
+    vMode = 1.0;
+    return;
+  }
+  if (s > uLineKeep && uAlpha < 0.99) {
+    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
+    gl_PointSize = 0.0;
+    vC = vec4(0.0);
+    vMode = 1.0;
+    return;
+  }
+
   float raw = clamp((uBloom - delay) / 0.38, 0.0, 1.0);
   float bS = raw * raw * (3.0 - 2.0 * raw);
   float b = mix(bS, 1.0 - pow(1.0 - raw, 2.3), 0.32);
-  b += 0.014 * sin(raw * 9.42477) * sin(raw * 3.14159);
+  b += 0.014 * uMotion * sin(raw * 9.42477) * sin(raw * 3.14159);
   b = clamp(b, 0.0, 1.02);
 
   vec3 p = bloomPos(aPos0, aPos1, aPos2, b);
-  float breathScale = 0.65 + 0.35 * b;
+  float breathScale = (0.65 + 0.35 * b) * uMotion;
   p += 0.045 * breathScale * flow(p, uT);
   p += 0.012 * breathScale * flow(p * 3.7 + 4.0, uT * 1.9);
-  p += 0.0035 * vec3(sin(uT * 2.3 + s * 90.0), cos(uT * 2.9 + s * 70.0), sin(uT * 1.7 + s * 50.0));
+  p += 0.0035 * uMotion * vec3(sin(uT * 2.3 + s * 90.0), cos(uT * 2.9 + s * 70.0), sin(uT * 1.7 + s * 50.0));
 
   float hairScale = 0.22 + 0.78 * smoothstep(0.10, 0.92, b);
-  vec3 hv = aVec * uHair * hairScale * (0.7 + 0.5 * sin(uT * 1.4 + s * 40.0));
-  hv += length(aVec) * 0.4 * hairScale * vec3(sin(uT * 2.1 + s * 61.0), cos(uT * 1.7 + s * 47.0), sin(uT * 1.3 + s * 29.0));
+  vec3 hv = aVec * uHair * hairScale * (0.7 + 0.5 * uMotion * sin(uT * 1.4 + s * 40.0));
+  hv += length(aVec) * 0.4 * hairScale * uMotion * vec3(sin(uT * 2.1 + s * 61.0), cos(uT * 1.7 + s * 47.0), sin(uT * 1.3 + s * 29.0));
   p += tip * hv;
 
   vec3 q = uR * p;
@@ -1020,33 +1134,38 @@ void main(){
           }
           function makeProg(fsSrc) {
                const p = gl.createProgram();
-               gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-               gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fsSrc));
+               const vs = sh(gl.VERTEX_SHADER, VS);
+               const fs = sh(gl.FRAGMENT_SHADER, fsSrc);
+               gl.attachShader(p, vs);
+               gl.attachShader(p, fs);
                gl.linkProgram(p);
+               gl.deleteShader(vs);
+               gl.deleteShader(fs);
                if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
                const loc = {};
                for (const n of ['aPos0', 'aPos1', 'aPos2', 'aCol0', 'aCol1', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(p, n);
                const U = {};
-               for (const n of ['uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom', 'uPulse', 'uMouseNDC', 'uMouseVel']) U[n] = gl.getUniformLocation(p, n);
+               for (const n of ['uR', 'uT', 'uBloom', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uZoom', 'uPulse', 'uPtsKeep', 'uLineKeep', 'uMotion', 'uMouseNDC', 'uMouseVel']) U[n] = gl.getUniformLocation(p, n);
                return { p, loc, U };
           }
-          const progPts = makeProg(FS_PTS);
-          const progLine = makeProg(FS_LINE);
 
-          let B = null;
+          let progPts = null, progLine = null, B = null;
           function uploadBuf(builder) {
                const b = gl.createBuffer();
                gl.bindBuffer(gl.ARRAY_BUFFER, b);
                gl.bufferData(gl.ARRAY_BUFFER, builder.data(), gl.STATIC_DRAW);
                return { b, n: builder.count() };
           }
+          function deleteBuffers() {
+               if (!B) return;
+               gl.deleteBuffer(B.pts.b);
+               gl.deleteBuffer(B.hair.b);
+               gl.deleteBuffer(B.conn.b);
+               gl.deleteBuffer(B.pollen.b);
+               B = null;
+          }
           function rebuildBuffers() {
-               if (B) {
-                    gl.deleteBuffer(B.pts.b);
-                    gl.deleteBuffer(B.hair.b);
-                    gl.deleteBuffer(B.conn.b);
-                    gl.deleteBuffer(B.pollen.b);
-               }
+               deleteBuffers();
                buildScene();
                B = {
                     pts: uploadBuf(PTS),
@@ -1055,7 +1174,33 @@ void main(){
                     pollen: uploadBuf(POLLEN)
                };
           }
-          rebuildBuffers();
+          function initGPU() {
+               progPts = makeProg(FS_PTS);
+               progLine = makeProg(FS_LINE);
+               rebuildBuffers();
+          }
+          initGPU();
+
+          const QUAL_CAPS = {
+               low: { dpr: 1.0, pts: 0.40, line: 0.30 },
+               medium: { dpr: 1.5, pts: 0.70, line: 0.60 },
+               ultra: { dpr: 2.0, pts: 1.0, line: 1.0 }
+          };
+          let qKey = 'ultra';
+          try {
+               const saved = JSON.parse(localStorage.getItem('nh_prefs_v1') || 'null');
+               if (saved && QUAL_CAPS[saved.quality]) qKey = saved.quality;
+               else if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || innerWidth <= 480) qKey = 'medium';
+          } catch (_) {
+               if ((navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || innerWidth <= 480) qKey = 'medium';
+          }
+          const qCap = QUAL_CAPS[qKey];
+          const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const sigOpt = ac ? { signal: ac.signal } : false;
+          const reduceQuery = typeof window.matchMedia === 'function'
+               ? window.matchMedia('(prefers-reduced-motion: reduce)')
+               : { matches: false };
+          let reducedMotion = Boolean(reduceQuery.matches);
 
           function bind(o, loc) {
                gl.bindBuffer(gl.ARRAY_BUFFER, o.b);
@@ -1076,20 +1221,21 @@ void main(){
 
           let W, H, DPR;
           function resize() {
-               DPR = Math.min(window.devicePixelRatio || 1, 2);
+               DPR = Math.min(window.devicePixelRatio || 1, qCap.dpr);
                W = innerWidth; H = innerHeight;
-               cv.width = W * DPR; cv.height = H * DPR;
+               cv.width = Math.max(1, Math.round(W * DPR));
+               cv.height = Math.max(1, Math.round(H * DPR));
                gl.viewport(0, 0, cv.width, cv.height);
           }
-          addEventListener('resize', resize);
+          addEventListener('resize', resize, sigOpt);
           resize();
 
           // Interaction & Bloom state
           const mouse = { x: 0, y: 0, tx: 0, ty: 0, ndcX: 0, ndcY: 0, vx: 0, vy: 0 };
           const orbit = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, dragging: false, lx: 0, ly: 0, downX: 0, downY: 0 };
           let zoom = 1.0, tZoom = 1.0;
-          let paused = false, scrubbing = false;
-          let t = 0, bloom = 0, bloomDuration = 6.2, pulse = 0;
+          let paused = false, scrubbing = false, contextLost = false, rafId = 0;
+          let t = 0, bloom = reducedMotion ? 1.0 : 0.0, bloomDuration = 6.2, pulse = 0;
           let last = performance.now();
 
           const bloomRange = document.getElementById('bloomRange');
@@ -1098,9 +1244,18 @@ void main(){
           const pauseBtn = document.getElementById('pauseBtn');
           const rebloomBtn = document.getElementById('rebloomBtn');
           const snapBtn = document.getElementById('snapBtn');
+          const toast = document.getElementById('toast');
           const hud = document.getElementById('hud');
           if (location.search.includes('embed=1')) document.body.classList.add('embed-mode');
           const dock = document.getElementById('dock');
+
+          let toastTimer = null;
+          function notify(msg) {
+               toast.textContent = msg;
+               toast.classList.add('visible');
+               clearTimeout(toastTimer);
+               toastTimer = setTimeout(() => toast.classList.remove('visible'), 2100);
+          }
 
           let idleTimer = null;
           function wakeDock() {
@@ -1116,8 +1271,10 @@ void main(){
                if (paused) {
                     paused = false;
                     pauseBtn.textContent = 'Pause';
+                    pauseBtn.setAttribute('aria-pressed', 'false');
                }
                wakeDock();
+               notify('Blooming Lilium');
           }
 
           const pointers = new Map();
@@ -1125,7 +1282,7 @@ void main(){
 
           cv.addEventListener('pointerdown', e => {
                pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-               cv.setPointerCapture(e.pointerId);
+               try { cv.setPointerCapture(e.pointerId); } catch (_) {}
                if (pointers.size === 2) {
                     const pts = [...pointers.values()];
                     pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -1175,26 +1332,29 @@ void main(){
                     pulse = 1.0;
                }
           };
-          cv.addEventListener('pointerup', endPointer);
-          cv.addEventListener('pointercancel', endPointer);
+          cv.addEventListener('pointerup', endPointer, sigOpt);
+          cv.addEventListener('pointercancel', endPointer, sigOpt);
           cv.addEventListener('wheel', e => {
                e.preventDefault();
                tZoom = clamp(tZoom * Math.exp(-e.deltaY * 0.0008), 0.7, 2.2);
                wakeDock();
-          }, { passive: false });
+          }, ac ? { passive: false, signal: ac.signal } : { passive: false });
           cv.addEventListener('dblclick', () => {
                orbit.tYaw = 0;
                orbit.tPitch = 0;
                tZoom = 1.0;
                pulse = 1.0;
                wakeDock();
-          });
+               notify('Camera reset');
+          }, sigOpt);
 
           rebloomBtn.addEventListener('click', triggerBloom);
           pauseBtn.addEventListener('click', () => {
                paused = !paused;
                pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+               pauseBtn.setAttribute('aria-pressed', String(paused));
                wakeDock();
+               notify(paused ? 'Paused' : 'Resumed');
           });
           bloomRange.addEventListener('input', () => {
                scrubbing = true;
@@ -1207,37 +1367,104 @@ void main(){
                btn.addEventListener('click', () => {
                     const key = btn.dataset.pal;
                     if (!PALETTES[key]) return;
-                    document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+                    document.querySelectorAll('.swatch').forEach(s => {
+                         s.classList.remove('active');
+                         s.setAttribute('aria-pressed', 'false');
+                    });
                     btn.classList.add('active');
+                    btn.setAttribute('aria-pressed', 'true');
                     C = PALETTES[key];
                     rebuildBuffers();
                     triggerBloom();
+                    notify(`Palette: ${C.name}`);
                });
           });
 
           snapBtn.addEventListener('click', () => {
-               const a = document.createElement('a');
-               a.download = `lily-${C.name.toLowerCase().replace(/\s+/g, '-')}.png`;
-               a.href = cv.toDataURL('image/png');
-               a.click();
+               try {
+                    const a = document.createElement('a');
+                    a.download = `lily-${C.name.toLowerCase().replace(/\s+/g, '-')}.png`;
+                    a.href = cv.toDataURL('image/png');
+                    a.click();
+                    notify('Snapshot saved');
+               } catch (_) {
+                    notify('Could not export snapshot');
+               }
           });
 
           addEventListener('keydown', e => {
+               const tag = document.activeElement && document.activeElement.tagName;
+               if (tag === 'INPUT' || tag === 'TEXTAREA') return;
                if (e.key === ' ') {
-                    paused = !paused;
-                    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+                    pauseBtn.click();
                     e.preventDefault();
-                    wakeDock();
                } else if (e.key === 'r' || e.key === 'R') {
                     triggerBloom();
                } else if (e.key === 'h' || e.key === 'H') {
                     hud.classList.toggle('hidden');
                } else if (e.key === 's' || e.key === 'S') {
                     snapBtn.click();
+               } else if (e.key === 'ArrowLeft') {
+                    orbit.tYaw = clamp(orbit.tYaw - 0.14, -1.4, 1.4); e.preventDefault();
+               } else if (e.key === 'ArrowRight') {
+                    orbit.tYaw = clamp(orbit.tYaw + 0.14, -1.4, 1.4); e.preventDefault();
+               } else if (e.key === 'ArrowUp') {
+                    orbit.tPitch = clamp(orbit.tPitch - 0.12, -0.9, 0.9); e.preventDefault();
+               } else if (e.key === 'ArrowDown') {
+                    orbit.tPitch = clamp(orbit.tPitch + 0.12, -0.9, 0.9); e.preventDefault();
+               } else if (e.key === '+' || e.key === '=') {
+                    tZoom = clamp(tZoom * 1.12, 0.7, 2.2);
+               } else if (e.key === '-' || e.key === '_') {
+                    tZoom = clamp(tZoom / 1.12, 0.7, 2.2);
+               } else if (e.key === '0') {
+                    orbit.tYaw = 0; orbit.tPitch = 0; tZoom = 1.0;
+                    notify('Camera reset');
                }
-          });
+          }, sigOpt);
 
-          function setUniforms(U, R, asp, fVal, psVal, hairVal) {
+          cv.addEventListener('webglcontextlost', e => {
+               e.preventDefault();
+               contextLost = true;
+               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               notify('Graphics context paused—restoring...');
+          }, sigOpt);
+
+          cv.addEventListener('webglcontextrestored', () => {
+               contextLost = false;
+               initGPU();
+               resize();
+               last = performance.now();
+               rafId = requestAnimationFrame(frameLoop);
+               notify('Graphics context restored');
+          }, sigOpt);
+
+          document.addEventListener('visibilitychange', () => {
+               if (document.hidden) {
+                    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               } else if (!contextLost && !rafId) {
+                    last = performance.now();
+                    rafId = requestAnimationFrame(frameLoop);
+               }
+          }, sigOpt);
+
+          if (reduceQuery.addEventListener) {
+               reduceQuery.addEventListener('change', e => {
+                    reducedMotion = Boolean(e.matches);
+               }, sigOpt);
+          }
+
+          function destroy() {
+               if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+               if (gl && !contextLost) {
+                    deleteBuffers();
+                    if (progPts) gl.deleteProgram(progPts.p);
+                    if (progLine) gl.deleteProgram(progLine.p);
+               }
+               if (ac) ac.abort();
+          }
+          addEventListener('pagehide', destroy);
+
+          function setUniforms(U, R, asp, fVal, psVal, hairVal, motionVal) {
                gl.uniformMatrix3fv(U.uR, false, R);
                gl.uniform1f(U.uT, t);
                gl.uniform1f(U.uBloom, bloom);
@@ -1247,12 +1474,16 @@ void main(){
                gl.uniform1f(U.uHair, hairVal);
                gl.uniform1f(U.uZoom, zoom);
                gl.uniform1f(U.uPulse, pulse);
+               gl.uniform1f(U.uPtsKeep, qCap.pts);
+               gl.uniform1f(U.uLineKeep, qCap.line);
+               gl.uniform1f(U.uMotion, motionVal);
                gl.uniform2f(U.uMouseNDC, mouse.ndcX, mouse.ndcY);
                gl.uniform2f(U.uMouseVel, mouse.vx, mouse.vy);
           }
 
           function frameLoop(now) {
-               const dt = Math.min(0.05, (now - last) / 1000);
+               if (contextLost || document.hidden) return;
+               const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
                last = now;
                if (!paused) {
                     t += dt;
@@ -1281,14 +1512,15 @@ void main(){
                               ? `${C.name} · Blooming`
                               : `${C.name} · Full Bloom`;
 
-               const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.22 + orbit.yaw;
-               const ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.12 + orbit.pitch;
+               const motionVal = reducedMotion ? 0.08 : 1.0;
+               const ay = Math.sin(t * 0.23) * 0.10 * motionVal + mouse.x * 0.22 + orbit.yaw;
+               const ax = Math.sin(t * 0.17 + 1) * 0.04 * motionVal + mouse.y * 0.12 + orbit.pitch;
                const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
                const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
                const asp = cv.width / cv.height;
                const fVal = Math.min(6 / 2.0, 6 * asp / (asp < 0.85 ? 1.32 : 1.8));
-               const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6);
-               const hairVal = 1.0 + 0.45 * Math.sin(t * 0.55);
+               const psVal = Math.max(2.1 * DPR, Math.min(cv.height, cv.width * 1.45) / 900 * 2.6) * (1.0 + (1.0 - qCap.pts) * 0.35);
+               const hairVal = 1.0 + 0.45 * motionVal * Math.sin(t * 0.55);
 
                gl.depthMask(true);
                gl.clearColor(0, 0, 0, 1);
@@ -1298,7 +1530,7 @@ void main(){
 
                // 1. Opaque circular point cloud (petals, stamens, stems, leaves, bud)
                gl.useProgram(progPts.p);
-               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal);
+               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, motionVal);
                gl.disable(gl.BLEND);
                gl.depthMask(true);
                gl.uniform1f(progPts.U.uAlpha, 1.0);
@@ -1308,7 +1540,7 @@ void main(){
 
                // 2. Delicate gossamer web & petal edge hairs
                gl.useProgram(progLine.p);
-               setUniforms(progLine.U, R, asp, fVal, psVal, hairVal);
+               setUniforms(progLine.U, R, asp, fVal, psVal, hairVal, motionVal);
                gl.enable(gl.BLEND);
                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
                gl.depthMask(false);
@@ -1324,16 +1556,17 @@ void main(){
 
                // 3. Additive glowing pollen & ambient twilight spores
                gl.useProgram(progPts.p);
-               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal);
+               setUniforms(progPts.U, R, asp, fVal, psVal, hairVal, motionVal);
                gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
                gl.uniform1f(progPts.U.uAlpha, 0.85);
                gl.uniform1f(progPts.U.uBias, 0.006);
                bind(B.pollen, progPts.loc);
                gl.drawArrays(gl.POINTS, 0, B.pollen.n);
 
-               requestAnimationFrame(frameLoop);
+               rafId = requestAnimationFrame(frameLoop);
           }
-          requestAnimationFrame(frameLoop);
+          rafId = requestAnimationFrame(frameLoop);
+          })();
      </script>
 </body>
 

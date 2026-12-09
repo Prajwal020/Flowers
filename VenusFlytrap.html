@@ -51,7 +51,7 @@
 attribute vec3 aPos0, aPos1, aPos2, aCol0, aCol1, aVec;
 attribute vec4 aSF;
 uniform mat3 uR;
-uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk;
+uniform float uT, uBloom, uF, uAsp, uPs, uAlpha, uBias, uHair, uZoom, uPulse, uDur, uYOff, uInk, uPtsKeep, uLineKeep, uMotion;
 uniform vec2 uMouseNDC, uMouseVel;
 uniform vec4 uCustom;
 varying vec4 vC;
@@ -79,7 +79,8 @@ void main(){
   float uCoord = aSF.w;
 
   if (uCoord < -4.5) {
-    float fall = fract(uT * (0.45 + 0.35 * s) + delay);
+    if (s > uLineKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 1.0; return; }
+    float fall = fract(uT * uMotion * (0.45 + 0.35 * s) + delay);
     vec3 p = aPos0 + vec3(-0.32, -4.5, 0.0) * fall + aPos1 * tip;
     vec3 q = uR * p;
     float w = 6.0 - q.z;
@@ -92,19 +93,20 @@ void main(){
   }
 
   if (uCoord < -3.5) {
-    float life = fract(uT * 0.035 + s * 15.1);
+    if (s > uPtsKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 2.0; return; }
+    float life = fract(uT * 0.035 * uMotion + s * 15.1);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 20.0);
     p = mix(p, p * 0.72 + vec3(0.0, 0.22, 0.18), 0.36 * uBloom);
-    p += 0.14 * flow(p * 1.1, uT * 0.8);
+    p += 0.14 * uMotion * flow(p * 1.1, uT * 0.8);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     vec2 sp = vec2(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom) / w;
     float md = length(sp - uMouseNDC);
     vec2 lantern = (uMouseNDC - sp) * exp(-md * md * 2.6) * 0.55;
-    q += vec3(lantern.x + uMouseVel.x * 0.16, lantern.y - uMouseVel.y * 0.16, 0.22) * exp(-md * md * 1.8);
+    q += vec3(lantern.x + uMouseVel.x * 0.16, lantern.y - uMouseVel.y * 0.16, 0.22) * exp(-md * md * 1.8) * uMotion;
     w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
-    float blink = pow(0.5 + 0.5 * sin(uT * (1.7 + s * 2.1) + delay * 40.0), 2.5);
+    float blink = pow(0.5 + 0.5 * sin(uT * uMotion * (1.7 + s * 2.1) + delay * 40.0), 2.5);
     gl_PointSize = uPs * (6.0 / w) * sqrt(uZoom) * (2.2 + 2.4 * blink);
     vec3 col = mix(aCol1, vec3(0.74, 0.44, 0.08), uInk);
     vC = vec4(col, uAlpha * (0.14 + 0.86 * blink) * sin(life * 3.14159));
@@ -113,11 +115,12 @@ void main(){
   }
 
   if (uCoord < -0.5) {
+    if (s > uPtsKeep) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); gl_PointSize = 0.0; vC = vec4(0.0); vMode = 2.0; return; }
     float isAmbient = step(uCoord, -1.5);
     float vis = mix(smoothstep(delay, delay + 0.18, uBloom), 1.0, isAmbient);
-    float life = fract(uT * 0.035 + s * 13.7);
+    float life = fract(uT * 0.035 * uMotion + s * 13.7);
     vec3 p = aPos0 + aPos1 * life + aPos2 * sin(life * 6.28318 + s * 24.0);
-    p += 0.08 * flow(p * 1.3, uT * 0.9);
+    p += 0.08 * uMotion * flow(p * 1.3, uT * 0.9);
     vec3 q = uR * p;
     float w = 6.0 - q.z;
     gl_Position = vec4(q.x * uF * uZoom / uAsp, (q.y + uYOff) * uF * uZoom, (-q.z * 0.15 - uBias) * w, w);
@@ -125,6 +128,22 @@ void main(){
     vec3 col = mix(aCol1, toInk(aCol1), uInk);
     vC = vec4(col, uAlpha * vis * sin(life * 3.14159) * 0.52);
     vMode = 2.0;
+    return;
+  }
+
+  // Adaptive vertex thinning (uPtsKeep for opaque points, uLineKeep for hair/conn lines)
+  if (s > uPtsKeep && uAlpha >= 0.99) {
+    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
+    gl_PointSize = 0.0;
+    vC = vec4(0.0);
+    vMode = 1.0;
+    return;
+  }
+  if (s > uLineKeep && uAlpha < 0.99) {
+    gl_Position = vec4(9.0, 9.0, 9.0, 1.0);
+    gl_PointSize = 0.0;
+    vC = vec4(0.0);
+    vMode = 1.0;
     return;
   }
 
@@ -141,8 +160,8 @@ void main(){
   vec3 p = mix(aPos0, aPos1, openB);
   p = mix(p, aPos2, snap * openB);
 
-  p += 0.03 * openB * flow(p, uT);
-  p += tip * aVec * (0.3 + 0.7 * openB) * (0.8 + 0.3 * sin(uT * 1.5 + s * 30.0));
+  p += 0.03 * openB * uMotion * flow(p, uT);
+  p += tip * aVec * (0.3 + 0.7 * openB) * (0.8 + 0.3 * uMotion * sin(uT * 1.5 + s * 30.0));
 
   vec3 q = uR * p;
   float w = 6.0 - q.z;
@@ -288,7 +307,25 @@ void main(){
                slug: 'venus-flytrap',
                title: 'Dionaea',
                latin: 'Venus Flytrap · Hover Inside Trap to Snap',
-               hint: 'Linger cursor inside open jaws to trigger snap<br>Drag to orbit · Scroll zoom · R re-bloom · A atmo · T theme',
+               hintLine1: 'Linger inside open jaws or press B to snap · Drag/Arrows orbit',
+               hintLine2: 'Scroll/Pinch zoom · R re-bloom · A atmo · T theme · P stats',
+               action: {
+                    label: 'Snap Traps',
+                    title: 'Trigger jaw snap across open traps (B)',
+                    onTrigger: ({ bloom, state, sound, notify }) => {
+                         if (!state) return;
+                         if (bloom < 0.65) {
+                              notify('Wait for traps to open before snapping');
+                              return;
+                         }
+                         for (const tr of state.traps) {
+                              tr.hold = 2.6;
+                              tr.linger = 0;
+                         }
+                         if (sound) sound.chime(0, 0.14);
+                         notify('Traps snapped shut');
+                    }
+               },
                palettes: PALETTES,
                buildScene,
                vsSource: TRAP_VS,
