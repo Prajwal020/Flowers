@@ -98,7 +98,7 @@ export function createRenderScheduler({
                const eff = effectiveCapForMode(curMode, userCap);
                return `Idle Low-Power (${eff} FPS)`;
           }
-          return userCap > 0 && userCap < 58 ? `Active (${userCap} FPS)` : 'Active';
+          return userCap > 0 && userCap < 500 ? `Active (${userCap} FPS)` : 'Active';
      }
 
      function tick(now) {
@@ -121,11 +121,11 @@ export function createRenderScheduler({
 
           const userCap = getFpsCap();
           const effCap = effectiveCapForMode(mode, userCap);
-          const throttleCap = mode === 'idle-low-power' || (effCap > 0 && effCap < 58);
+          const throttleCap = mode === 'idle-low-power' || (effCap > 0 && effCap < 500);
 
           if (throttleCap && effCap > 0 && lastFrameTs > 0 && !dirtyRequested) {
                const minMs = 1000 / effCap;
-               if (now - lastFrameTs < minMs * 0.92) {
+               if (now - lastFrameTs < minMs * 0.82) {
                     stateLabel = formatLabel(mode, userCap);
                     scheduleNext();
                     return;

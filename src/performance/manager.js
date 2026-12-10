@@ -32,18 +32,28 @@ function computePercentiles(samples, count) {
      return { medianMs, p95Ms: copy[p95Idx] };
 }
 
+function snapRefreshRate(fps) {
+     const buckets = [60, 75, 90, 120, 144, 165, 240];
+     for (const hz of buckets) {
+          if (fps * 0.94 <= hz) return hz;
+     }
+     return Math.round(fps);
+}
+
 /**
  * Tracks rolling active-frame windows and frame-time percentiles, stabilizing automatic quality transitions
- * using startup grace, pause/resume immunity, hysteresis counts, and cooldown windows.
+ * using startup grace, pause/resume/idle immunity, cap-relative thresholds, hysteresis counts, and cooldown windows.
  */
 export function createPerformanceManager(prefs, {
      now = performance.now(),
      initialTier,
      graceMs = 1500,
+     nativeFps = 60,
      onTierChange
 } = {}) {
      const autoTier = initialTier || recommendQuality();
      let activeTier = prefs.quality === 'auto' ? autoTier : prefs.quality;
+     let nativeRefreshHz = Number.isFinite(nativeFps) && nativeFps >= 50 ? nativeFps : 60;
      let startNow = now;
      let fpsWindowFrames = 0;
      let fpsWindowStart = now;
@@ -56,6 +66,8 @@ export function createPerformanceManager(prefs, {
      let slowWindows = 0;
      let fastWindows = 0;
      let lastTierSwitch = now;
+     let wasInactive = false;
+     let lastEffectiveTarget = null;
 
      const RING_CAP = 60;
      const frameDeltas = new Float32Array(RING_CAP);
@@ -65,13 +77,14 @@ export function createPerformanceManager(prefs, {
      const getSpec = () => {
           const base = QUALITY_PRESETS[activeTier] || QUALITY_PRESETS.medium;
           const userCap = prefs.fpsCap;
+          const capCeiling = (userCap === 30 || userCap === 60) ? userCap : base.targetFps;
           const baseTarget = prefs.batterySaver
                ? 30
                : (userCap === 0
                     ? 1000
-                    : (userCap === 30 || userCap === 60
-                         ? Math.min(userCap, activeTier === 'low' ? 30 : userCap)
-                         : base.targetFps));
+                    : (prefs.quality === 'auto'
+                         ? capCeiling
+                         : Math.min(capCeiling, activeTier === 'low' ? 30 : capCeiling)));
           if (!prefs.batterySaver) {
                return { ...base, targetFps: baseTarget, batterySaver: false };
           }
@@ -86,16 +99,27 @@ export function createPerformanceManager(prefs, {
           };
      };
 
+     const getEffectiveTargetFps = () => {
+          if (prefs.batterySaver) return 30;
+          if (prefs.fpsCap === 30) return 30;
+          if (prefs.fpsCap === 60) return 60;
+          if (prefs.fpsCap === 0) return nativeRefreshHz;
+          const base = QUALITY_PRESETS[activeTier] || QUALITY_PRESETS.medium;
+          return base.targetFps;
+     };
+
      function resetWindow(curNow = (typeof performance !== 'undefined' ? performance.now() : lastFrameNow)) {
           fpsWindowFrames = 0;
           fpsWindowStart = curNow;
           lastFrameNow = curNow;
+          wasInactive = false;
      }
 
      return {
           getActiveTier: () => activeTier,
           getSpec,
           getTargetFps: () => getSpec().targetFps,
+          getEffectiveTargetFps,
           resetWindow,
           setQualityMode(qKey) {
                prefs.quality = qKey;
@@ -106,7 +130,8 @@ export function createPerformanceManager(prefs, {
                if (onTierChange) onTierChange(activeTier, getSpec());
           },
           getMetrics: () => ({
-               currentFps, avgFps, frameMs, medianMs, p95Ms, sampleCount: ringCount, activeTier
+               currentFps, avgFps, frameMs, medianMs, p95Ms, sampleCount: ringCount, activeTier,
+               effectiveTargetFps: getEffectiveTargetFps()
           }),
           recordFrame(curNow, { paused = false, hidden = false, idle = false } = {}) {
                const dtMs = curNow - lastFrameNow;
@@ -115,14 +140,16 @@ export function createPerformanceManager(prefs, {
                if (paused || hidden || idle) {
                     fpsWindowFrames = 0;
                     fpsWindowStart = curNow;
+                    wasInactive = true;
                     return false;
                }
 
-               if (dtMs > 0.5 && dtMs <= 250) {
+               if (!wasInactive && dtMs > 0.5 && dtMs <= 250) {
                     frameDeltas[ringIdx] = dtMs;
                     ringIdx = (ringIdx + 1) % RING_CAP;
                     if (ringCount < RING_CAP) ringCount++;
                }
+               wasInactive = false;
 
                fpsWindowFrames++;
                const elapsed = (curNow - fpsWindowStart) / 1000;
@@ -137,9 +164,23 @@ export function createPerformanceManager(prefs, {
                fpsWindowFrames = 0;
                fpsWindowStart = curNow;
 
+               if (prefs.fpsCap === 0 && !prefs.batterySaver && currentFps >= 68) {
+                    const estHz = snapRefreshRate(currentFps);
+                    if (estHz > nativeRefreshHz) nativeRefreshHz = estHz;
+               }
+
+               const effTarget = getEffectiveTargetFps();
+               if (lastEffectiveTarget !== null && lastEffectiveTarget !== effTarget) {
+                    slowWindows = 0;
+                    fastWindows = 0;
+               }
+               lastEffectiveTarget = effTarget;
+               const downThreshold = 0.8 * effTarget;
+               const upThreshold = 0.93 * effTarget;
+
                const pastGrace = (curNow - startNow) >= graceMs;
                if (prefs.quality === 'auto' && pastGrace) {
-                    if (currentFps < 40) {
+                    if (currentFps < downThreshold) {
                          slowWindows++;
                          fastWindows = 0;
                          if (slowWindows >= 3 && activeTier !== 'low') {
@@ -148,7 +189,7 @@ export function createPerformanceManager(prefs, {
                               lastTierSwitch = curNow;
                               if (onTierChange) onTierChange(activeTier, getSpec());
                          }
-                    } else if (currentFps >= 56 && (curNow - lastTierSwitch) > 4500) {
+                    } else if (currentFps >= upThreshold && (curNow - lastTierSwitch) > 4500) {
                          fastWindows++;
                          slowWindows = 0;
                          if (fastWindows >= 5 && activeTier !== 'ultra') {

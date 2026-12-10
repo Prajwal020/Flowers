@@ -146,3 +146,11 @@ Running engineering log tracking decisions, benchmark measurements, commits, and
 - Bumped `package.json` `"version"` and `sw.js` `CACHE_NAME` (`nocturne-herbarium-v3.0.0`) after Tasks 1–8 passed cleanly.
 - Re-executed `npm run check` (`199 passed`), `npm run test:unit` (`45 passed`), [`scripts/benchmark.mjs`](../scripts/benchmark.mjs) (`docs/v3-final-benchmark.json` + `docs/memory-leak-evidence.json`, forced-GC nav `-0.23%` / rebuild `+2.17%`), Chromium Desktop (`81/81`), Mobile Chromium (`21/21`), Playwright WebKit (`21/21`), and Playwright Firefox (`21/21` outside sandbox).
 - Updated `docs/V3_REPORT.md`, `docs/BENCHMARKS.md`, `README.md`, and `CHANGELOG.md` strictly with observed measurements and explicit Known Limitations / Not Run disclosures.
+
+### Post-Release Fix — FPS-Cap Relative `Auto` Thresholds & `120 Hz` Scheduler Calibration
+- Updated [`createPerformanceManager`](../src/performance/manager.js) so `Auto` quality no longer compares every device against fixed 60 FPS thresholds (`< 40` / `>= 56`) or clamps `Low` tier to 30 FPS when `fpsCap = 60`:
+  - Introduced `getEffectiveTargetFps()` combining explicit `fpsCap` (`30`, `60`), `batterySaver` (`30`), and auto-calibrated `nativeRefreshHz` (`60` default, stepping up cleanly on `>= 68 FPS` displays such as `120 Hz`).
+  - Converted hysteresis window thresholds relative to effective target: downshift at `FPS < 0.8 * effTarget` for `3` active windows, upshift at `FPS >= 0.93 * effTarget` for `5` active windows past the `4.5 s` cooldown, and reset streak counters on target-cap changes.
+  - Ignored `idle` (`idle-low-power`), `paused`, and `hidden` frames so `24 FPS` settled-wind windows never accumulate slow-window strikes or pollute active frame metrics.
+- Fixed [`createRenderScheduler`](../src/engine/scheduler.js) (`effCap < 500`, `0.82` frame-interval tolerance) so `fpsCap = 60` actively throttles `120 Hz` `rAF` callbacks (`60 FPS`) while preserving VSync smoothness at `60 Hz`.
+- Verified via `npm run check` (`199 passed, 0 failed`), `npm run test:unit` (`47/47` passing including new `fpsCap: 30`, `60`, `Native`, idle immunity, and `120 Hz` scheduler tests in [`tests/unit/performance.test.js`](../tests/unit/performance.test.js)), and `3/3` Chromium scheduler/HUD E2E specs.
