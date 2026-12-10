@@ -27,19 +27,41 @@ const ATMOS = ['Still', 'Fireflies', 'Rain'];
  */
 export function initFlower(cfg) {
      const cv = document.getElementById('gl');
-     cv.tabIndex = 0;
-     cv.setAttribute('role', 'img');
-     cv.setAttribute('aria-label', `${cfg.title} interactive 3D WebGL bloom canvas`);
+     const initParams = new URLSearchParams(location.search);
+     const isEmbed = initParams.get('embed') === '1';
+     if (isEmbed) document.body.classList.add('embed-mode');
+
+     const showFallback = () => {
+          const extra = (typeof cfg.fallbackContext === 'function' ? cfg.fallbackContext() : cfg.fallbackContext) || {};
+          const fb = renderWebGLFallback({
+               slug: cfg.slug,
+               title: cfg.title,
+               latin: cfg.latin,
+               isEmbed,
+               ...extra
+          });
+          if (isEmbed && window.parent && window.parent !== window) {
+               try {
+                    window.parent.postMessage({ type: 'nh:webgl-fallback', slug: cfg.slug }, location.origin);
+               } catch (_) {}
+          }
+          return fb;
+     };
 
      let gl = null;
-     try {
-          const glOpts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false };
-          gl = cv.getContext('webgl', glOpts)
-               || cv.getContext('experimental-webgl', glOpts);
-     } catch (_) { gl = null; }
+     if (cv) {
+          cv.tabIndex = 0;
+          cv.setAttribute('role', 'img');
+          cv.setAttribute('aria-label', `${cfg.title} interactive 3D WebGL bloom canvas`);
+          try {
+               const glOpts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false };
+               gl = cv.getContext('webgl', glOpts)
+                    || cv.getContext('experimental-webgl', glOpts);
+          } catch (_) { gl = null; }
+     }
 
-     if (!gl) {
-          renderWebGLFallback(cfg.title);
+     if (!cv || !gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) {
+          showFallback();
           return null;
      }
 
@@ -70,9 +92,7 @@ export function initFlower(cfg) {
      let themeIdx = 0, atmoIdx = 0, canvasOffscreen = false;
      let scheduler = null, canvasObserver = null, activeRec = null;
 
-     const renderer = createWebGLRenderer({ gl, cv, cfg, resources, palCount: palKeys.length });
-     const { gpuRenderer, gpuVendor, gpuTimerStatus } = renderer.getRendererInfo();
-
+     let renderer = null;
      let W = 1, H = 1, DPR = 1;
      let customViewport = null;
      let perfMgr = null;
@@ -103,12 +123,24 @@ export function initFlower(cfg) {
           }, 60);
      };
 
-     perfMgr = createPerformanceManager(prefs, { onTierChange: resize });
-     addEventListener('resize', onWindowResize, sigOpt);
-     resize();
-     renderer.initGPU(currentPalette);
+     try {
+          renderer = createWebGLRenderer({ gl, cv, cfg, resources, palCount: palKeys.length });
+          perfMgr = createPerformanceManager(prefs, { onTierChange: resize });
+          addEventListener('resize', onWindowResize, sigOpt);
+          resize();
+          renderer.initGPU(currentPalette);
+     } catch (err) {
+          console.warn('WebGL renderer initialization failed:', err);
+          if (ac) ac.abort();
+          if (renderer) renderer.dispose();
+          resources.disposeAll(gl);
+          ui.hud.remove();
+          showFallback();
+          return null;
+     }
 
-     const initParams = new URLSearchParams(location.search);
+     const { gpuRenderer, gpuVendor, gpuTimerStatus } = renderer.getRendererInfo();
+
      const initAtmo = initParams.get('atmo');
      if (initAtmo === 'fireflies') atmoIdx = 1;
      else if (initAtmo === 'rain') atmoIdx = 2;

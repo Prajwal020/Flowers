@@ -175,4 +175,32 @@ test.describe('@smoke Cross-Browser Smoke Suite', () => {
           await expect(page.locator('.toast')).toContainText('restored');
           expect(errors).toEqual([]);
      });
+
+     test('renders shared WebGL fallback preview & readable gift without WebGL @smoke', async ({ page }) => {
+          const errors = trackErrors(page);
+          await page.addInitScript(() => {
+               const orig = HTMLCanvasElement.prototype.getContext;
+               HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+                    if (type === 'webgl' || type === 'experimental-webgl' || type === 'webgl2') return null;
+                    return orig.call(this, type, attrs);
+               };
+          });
+
+          await page.goto('/LilyBloom.html', { waitUntil: 'load' });
+          const fb = page.locator('.webgl-fallback');
+          await expect(fb).toBeVisible();
+          await expect(fb).toHaveAttribute('data-preview-state', 'loaded');
+          await expect(fb.locator('#fallbackStatusMessage')).toContainText(
+               'This browser can’t show the interactive 3D scene. You’re viewing a still preview.'
+          );
+          await expect(fb.locator('.fallback-exit')).toHaveAttribute('href', 'index.html');
+
+          await page.goto('about:blank');
+          await page.goto('/Bouquet.html#v=2&picks=rose:0&gift=1&to=Aria&note=Gift+Smoke', { waitUntil: 'load' });
+          await expect(fb).toBeVisible();
+          await expect(fb).toHaveAttribute('data-preview-state', 'loaded');
+          await expect(fb.locator('.fallback-note-card')).toContainText('Gift Smoke');
+          await expect(fb.locator('.fallback-example-badge')).toContainText('Example preview');
+          expect(errors).toEqual([]);
+     });
 });

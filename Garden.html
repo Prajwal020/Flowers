@@ -103,6 +103,24 @@
                initPitch: 0.14,
                initZoom: 0.88,
                fovScale: 0.92,
+               fallbackContext: () => {
+                    const plantNames = garden.plants.map(pl => {
+                         if (pl.speciesId === 'custom' && pl.customParams) return pl.customParams.name;
+                         return BOUQUET_SPECIES.find(s => s.id === pl.speciesId)?.name || pl.speciesId;
+                    });
+                    const isShared = Boolean(decoded.ok && (decoded.garden || decoded.importedCustom));
+                    const pr = getPreset();
+                    return {
+                         heading: isShared ? garden.name : 'My Botanical Garden',
+                         examplePreview: true,
+                         exampleLabel: 'Example preview — this sample shows Moonlit Garden rather than any saved or custom garden layout.',
+                         detailsHeading: isShared ? 'Shared Garden Summary' : 'Garden Preset Summary',
+                         metaLines: [
+                              `Theme: ${pr.label}`,
+                              plantNames.length ? `Specimens (${plantNames.length}): ${plantNames.join(', ')}` : ''
+                         ].filter(Boolean)
+                    };
+               },
                buildScene: (pal) => {
                     const pr = { ...getPreset(), moodKey: pal.moodKey || getPreset().moodKey };
                     return composeGardenScene({ plants: garden.plants, preset: pr, selectedUid });

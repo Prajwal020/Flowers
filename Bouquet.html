@@ -657,6 +657,7 @@
 
      <script type="module">
           import * as E from './src/engine/flowerEngine.js';
+          import { renderWebGLFallback } from './src/ui/webglFallback.js';
           import { BOUQUET_SPECIES as SPECIES } from './src/species/registry.js';
           import { VARIANTS, MOODS as PALETTES, composeBouquetScene } from './src/bouquet/composer.js';
           import { ARRANGEMENT_OPTIONS, OCCASION_PRESETS, loadSavedBouquets, saveBouquetEntry, deleteSavedBouquet } from './src/bouquet/presets.js';
@@ -1238,12 +1239,46 @@
           if (PALETTES[initialMoodKey]) orderedPalettes[initialMoodKey] = PALETTES[initialMoodKey];
           for (const k of Object.keys(PALETTES)) orderedPalettes[k] = PALETTES[k];
 
+          const buildBouquetFallbackContext = () => {
+               const stemLabels = stems.map(st => {
+                    const spName = (st.id === 'custom' && st.customParams)
+                         ? st.customParams.name
+                         : (SPECIES.find(s => s.id === st.id)?.name || st.id);
+                    const variant = VARIANTS[st.c || 0]?.name;
+                    return variant ? `${spName} (${variant})` : spName;
+               });
+               const arrObj = ARRANGEMENT_OPTIONS.find(a => a.id === arrangement);
+               const occObj = occasion ? OCCASION_PRESETS[occasion] : null;
+               const isGift = Boolean(openAsEnvelope || toName || fromName || noteText || occasion);
+               const metaLines = [];
+               if (occObj) metaLines.push(`Occasion: ${occObj.label}`);
+               if (toName || fromName) {
+                    metaLines.push([toName ? `For ${toName}` : '', fromName ? `From ${fromName}` : ''].filter(Boolean).join(' · '));
+               }
+               if (stemLabels.length) {
+                    metaLines.push(`${arrObj ? arrObj.label : arrangement} · Stems: ${stemLabels.join(', ')}`);
+               }
+               if (!hasCreated && !isGift) {
+                    return { examplePreview: true };
+               }
+               return {
+                    heading: isGift ? 'Personalized Botanical Gift' : 'Shared Bouquet Arrangement',
+                    latin: occObj ? occObj.greeting : (arrObj ? `${arrObj.label} Arrangement` : 'Multi-Stem Bouquet'),
+                    examplePreview: true,
+                    exampleLabel: 'Example preview — this representative still does not render your exact stems or custom gift arrangement.',
+                    detailsHeading: isGift ? 'Gift Dedication & Stem Selection' : 'Shared Bouquet Details',
+                    quoteText: noteText || '',
+                    metaLines
+               };
+          };
+
           engine = E.initFlower({
                slug: 'bouquet',
                title: 'Bouquet',
                latin: 'Choose Stems · Click Create to Bloom',
                palettes: orderedPalettes,
                buildScene,
+               fallbackContext: buildBouquetFallbackContext,
                bloomDuration: 6.4,
                morphDur: 0.38,
                yOff: 0.14,
@@ -1296,7 +1331,14 @@
                try { history.replaceState(null, '', location.search ? (location.pathname + frag) : frag); } catch (_) {}
           }
 
-          if (hasCreated) {
+          if (!engine) {
+               composerEl.hidden = true;
+               composerEl.setAttribute('aria-hidden', 'true');
+               const topRightPills = document.getElementById('topRightPills');
+               if (topRightPills) topRightPills.hidden = true;
+               giftEnvelopeOverlay.hidden = true;
+               dedicationBanner.hidden = true;
+          } else if (hasCreated) {
                updateDedicationAndUrl();
                if (openAsEnvelope) {
                     showGiftEnvelope();
@@ -1307,6 +1349,20 @@
           }
 
           addEventListener('hashchange', () => {
+               if (!engine) {
+                    stems = [];
+                    arrangement = 'vase';
+                    noteText = '';
+                    toName = '';
+                    fromName = '';
+                    occasion = '';
+                    giftWrap = false;
+                    hasCreated = false;
+                    openAsEnvelope = false;
+                    loadFromUrl();
+                    renderWebGLFallback({ slug: 'bouquet', ...buildBouquetFallbackContext() });
+                    return;
+               }
                const ok = loadFromUrl();
                renderPicker();
                if (ok) {

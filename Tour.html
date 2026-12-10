@@ -281,7 +281,11 @@
           let orderIdx = 0;
           let atmoIdx = 0;
           let showNotes = true;
+          let fallbackMode = false;
           speedBtn.textContent = `${DURATIONS[durIdx]}s`;
+
+          const formatTourCounter = (slideIdx, item) =>
+               `${fallbackMode ? 'Still Tour' : 'Tour'} ${slideIdx + 1} / ${slides.length} · ${item.name}`;
 
           let slides = [...ALL_SLIDES];
           let idx = 0;
@@ -289,6 +293,15 @@
           let paused = false;
           let switching = false;
           let fadeTimerA = 0, fadeTimerB = 0, rafId = 0;
+
+          addEventListener('message', ev => {
+               if (ev.origin !== location.origin || ev.source !== stage.contentWindow) return;
+               if (ev.data && ev.data.type === 'nh:webgl-fallback') {
+                    fallbackMode = true;
+                    const item = slides[idx];
+                    if (item) tourInfo.textContent = formatTourCounter(idx, item);
+               }
+          });
 
           function rebuildPlaylist() {
                if (orderIdx === 2) {
@@ -330,7 +343,7 @@
                stage.classList.add('fading');
                fadeTimerA = setTimeout(() => {
                     stage.src = slideUrl(item);
-                    tourInfo.textContent = `Tour ${idx + 1} / ${slides.length} · ${item.name}`;
+                    tourInfo.textContent = formatTourCounter(idx, item);
                     openDirect.href = item.file;
                     renderCaption(item);
                     elapsed = 0;
@@ -397,7 +410,7 @@
           });
 
           stage.src = slideUrl(slides[0]);
-          tourInfo.textContent = `Tour 1 / ${slides.length} · ${slides[0].name}`;
+          tourInfo.textContent = formatTourCounter(0, slides[0]);
           openDirect.href = slides[0].file;
           renderCaption(slides[0]);
 

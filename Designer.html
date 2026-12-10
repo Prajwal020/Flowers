@@ -68,6 +68,19 @@
                yOff: 0.14,
                initZoom: 1.0,
                fovScale: 0.95,
+               fallbackContext: () => {
+                    if (!decoded.ok || !decoded.params) return { examplePreview: true };
+                    return {
+                         heading: activeParams.name,
+                         latin: 'Shared Custom Procedural Design',
+                         examplePreview: true,
+                         exampleLabel: 'Example preview — this sample illustrates Custom Studio rather than your live shared parameters.',
+                         detailsHeading: 'Shared Design Parameters',
+                         metaLines: [
+                              `${activeParams.petalCount} petals · ${activeParams.layers} layers · ${activeParams.arrangementMode} phyllotaxis (${activeParams.bloomShape})`
+                         ]
+                    };
+               },
                buildScene: () => buildCustomFlowerScene(activeParams),
                statusFor: (b) => `${activeParams.name} · ${Math.round(b * 100)}%`,
                info: {

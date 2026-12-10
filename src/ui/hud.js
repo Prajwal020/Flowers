@@ -6,23 +6,15 @@ import { ATMOS_PRESETS } from '../storage/prefs.js';
 import { hasCorruptStorage } from '../storage/recovery.js';
 import { SPECIES_CATALOG } from '../species/registry.js';
 import { registerPWA } from '../storage/pwa.js';
+import { renderWebGLFallback } from './webglFallback.js';
+
+export { renderWebGLFallback };
 
 export function mkEl(tag, cls, text) {
      const el = document.createElement(tag);
      if (cls) el.className = cls;
      if (text !== undefined) el.textContent = text;
      return el;
-}
-
-export function renderWebGLFallback(title) {
-     const fb = mkEl('div', 'webgl-fallback');
-     fb.append(
-          mkEl('h1', '', `${title}`),
-          mkEl('p', '', 'WebGL is unavailable or disabled in this browser. Enable hardware acceleration or open on a WebGL-capable device.'),
-          Object.assign(mkEl('a', 'back-link', '← Back to Gallery'), { href: 'index.html' })
-     );
-     document.body.appendChild(fb);
-     return fb;
 }
 
 function makeRangeRow(id, labelText, min, max, value) {
