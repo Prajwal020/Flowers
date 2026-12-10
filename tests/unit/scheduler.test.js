@@ -6,6 +6,54 @@ import {
      createRenderScheduler,
      DEFAULT_IDLE_LOW_POWER_MS
 } from '../../src/engine/scheduler.js';
+import { createPerformanceManager } from '../../src/performance/manager.js';
+
+function withMockRaf(startNow, fn) {
+     const origRaf = globalThis.requestAnimationFrame;
+     const origCancel = globalThis.cancelAnimationFrame;
+     const origPerf = globalThis.performance;
+
+     let fakeNow = startNow;
+     let nextId = 1;
+     const queue = new Map();
+     globalThis.performance = { now: () => fakeNow };
+     globalThis.requestAnimationFrame = cb => {
+          const id = nextId++;
+          queue.set(id, cb);
+          return id;
+     };
+     globalThis.cancelAnimationFrame = id => queue.delete(id);
+
+     const stepAt = ts => {
+          fakeNow = ts;
+          const entries = [...queue.entries()];
+          queue.clear();
+          for (const [, cb] of entries) cb(fakeNow);
+     };
+
+     const stepBy = dtMs => stepAt(fakeNow + dtMs);
+
+     try {
+          return fn({
+               getNow: () => fakeNow,
+               setNow: ts => { fakeNow = ts; },
+               stepAt,
+               stepBy
+          });
+     } finally {
+          globalThis.requestAnimationFrame = origRaf;
+          globalThis.cancelAnimationFrame = origCancel;
+          globalThis.performance = origPerf;
+     }
+}
+
+function makeJitterGenerator(seed = 0x517cc1b7) {
+     let s = seed >>> 0;
+     return () => {
+          s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+          return (s / 0x100000000) * 2 - 1; // [-1, 1)
+     };
+}
 
 test('hasActiveRenderReason suspends when hidden or offscreen and idles when static with no effects', () => {
      const staticBase = {
@@ -135,4 +183,138 @@ test('createRenderScheduler throttles settled wind in idle-low-power and wakes i
           globalThis.cancelAnimationFrame = origCancel;
           globalThis.performance = origPerf;
      }
+});
+
+test('deadline-based limiter paces jittered 60, 90, 120, 144, and 165 Hz displays within +/-5% across caps 30, 60, and native', () => {
+     const refreshRates = [60, 90, 120, 144, 165];
+     const caps = [
+          { label: '30', cap: 30, schedCap: 30 },
+          { label: '60', cap: 60, schedCap: 60 },
+          { label: 'native', cap: 0, schedCap: 1000 }
+     ];
+     const baseAct = {
+          hidden: false, offscreen: false, paused: false, bloom: 0.25,
+          speedIdx: 0, pulse: 0, cameraSettled: true, windStrength: 1.0,
+          atmoIdx: 0, reducedMotion: false, recording: false, customActive: false
+     };
+
+     for (const refreshHz of refreshRates) {
+          const vsyncMs = 1000 / refreshHz;
+          const maxJitterMs = Math.min(1.5, vsyncMs * 0.2);
+
+          for (const { label, cap, schedCap } of caps) {
+               withMockRaf(1000, ({ stepAt }) => {
+                    const rand = makeJitterGenerator((refreshHz * 131 + cap * 17) >>> 0);
+                    const durationSec = 10;
+                    const totalTicks = refreshHz * durationSec;
+                    let rendered = 0;
+
+                    const sched = createRenderScheduler({
+                         onFrame: () => { rendered++; },
+                         getActivityState: () => baseAct,
+                         getFpsCap: () => schedCap
+                    });
+                    sched.start();
+
+                    let prevTs = 1000;
+                    for (let k = 1; k <= totalTicks; k++) {
+                         const ideal = 1000 + k * vsyncMs;
+                         const jittered = Math.max(prevTs + 1.0, ideal + rand() * maxJitterMs);
+                         prevTs = jittered;
+                         stepAt(jittered);
+                    }
+
+                    sched.dispose();
+                    const achievedFps = rendered / ((prevTs - 1000) / 1000);
+                    const expectedFps = cap === 0 ? refreshHz : Math.min(refreshHz, cap);
+                    const relErr = Math.abs(achievedFps - expectedFps) / expectedFps;
+                    assert.ok(
+                         relErr <= 0.05,
+                         `${refreshHz} Hz @ cap=${label}: expected ${expectedFps} FPS (+/-5%), got ${achievedFps.toFixed(2)} FPS`
+                    );
+               });
+          }
+     }
+});
+
+test('deadline-based limiter resyncs after multi-frame stalls without catch-up burst or Auto downshift on 90 Hz / cap 60', () => {
+     // 1. Light 90 Hz scene under cap 60 stays pinned at ~60 FPS and Auto never downshifts below ultra
+     withMockRaf(1000, ({ stepAt }) => {
+          const rand = makeJitterGenerator(0x9060beef);
+          const vsyncMs = 1000 / 90;
+          const prefs = { quality: 'auto', fpsCap: 60, batterySaver: false };
+          let tierDrops = 0;
+          const pm = createPerformanceManager(prefs, {
+               now: 1000,
+               initialTier: 'ultra',
+               graceMs: 1200,
+               onTierChange: () => { tierDrops++; }
+          });
+
+          let rendered = 0;
+          const sched = createRenderScheduler({
+               onFrame: (_dt, nowTs, meta) => {
+                    rendered++;
+                    pm.recordFrame(nowTs, { idle: meta.lowPower });
+               },
+               getFpsCap: () => pm.getTargetFps(),
+               getActivityState: () => ({
+                    hidden: false, offscreen: false, paused: false, bloom: 0.25,
+                    speedIdx: 0, pulse: 0, cameraSettled: true, windStrength: 1.0,
+                    atmoIdx: 0, reducedMotion: false, recording: false, customActive: false
+               })
+          });
+
+          sched.start();
+          let prevTs = 1000;
+          const totalTicks = 90 * 15; // 15 seconds at jittered 90 Hz
+          for (let k = 1; k <= totalTicks; k++) {
+               const ts = Math.max(prevTs + 1.0, 1000 + k * vsyncMs + rand() * 1.4);
+               prevTs = ts;
+               stepAt(ts);
+          }
+
+          const achievedFps = rendered / ((prevTs - 1000) / 1000);
+          assert.ok(Math.abs(achievedFps - 60) <= 3, `90 Hz @ cap 60 expected ~60 FPS, got ${achievedFps.toFixed(2)}`);
+          assert.equal(pm.getEffectiveTargetFps(), 60);
+          assert.equal(pm.getActiveTier(), 'ultra', 'Auto must stay ultra on 90 Hz / cap 60');
+          assert.equal(tierDrops, 0, 'Expected zero tier changes during 90 Hz / cap 60 light scene');
+          sched.dispose();
+     });
+
+     // 2. Resync after a 250ms stall (> 2 * minMs) on 144 Hz / cap 60 must not burst missed frames
+     withMockRaf(1000, ({ stepAt }) => {
+          const vsyncMs = 1000 / 144;
+          let rendered = 0;
+          const sched = createRenderScheduler({
+               onFrame: () => { rendered++; },
+               getFpsCap: () => 60,
+               getActivityState: () => ({
+                    hidden: false, offscreen: false, paused: false, bloom: 0.25,
+                    speedIdx: 0, pulse: 0, cameraSettled: true, windStrength: 1.0,
+                    atmoIdx: 0, reducedMotion: false, recording: false, customActive: false
+               })
+          });
+          sched.start();
+          let ts = 1000;
+          for (let k = 0; k < 144; k++) {
+               ts += vsyncMs;
+               stepAt(ts);
+          }
+          // Simulate 250ms browser stall (> 2 * 16.67ms)
+          ts += 250;
+          rendered = 0;
+          stepAt(ts);
+          assert.equal(rendered, 1, 'Post-stall wake frame renders once');
+          // Next 2 seconds at 144 Hz must pace cleanly at ~60 FPS without discharging burst debt from the stall
+          rendered = 0;
+          const resumeStart = ts;
+          for (let k = 0; k < 288; k++) {
+               ts += vsyncMs;
+               stepAt(ts);
+          }
+          const postFps = rendered / ((ts - resumeStart) / 1000);
+          assert.ok(Math.abs(postFps - 60) <= 3, `Expected clean ~60 FPS after stall resync, got ${postFps.toFixed(2)}`);
+          sched.dispose();
+     });
 });

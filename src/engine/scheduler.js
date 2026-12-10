@@ -66,17 +66,62 @@ export function createRenderScheduler({
      let rafId = 0;
      let dirtyRequested = false;
      let lastFrameTs = 0;
+     let lastRafTs = 0;
+     let nextDue = 0;
+     let lastThrottleCap = 0;
      let lastInteractionTs = typeof performance !== 'undefined' ? performance.now() : 0;
      let suspended = false;
      let mode = 'active';
      let lastReportedMode = 'active';
      let stateLabel = 'Active';
 
+     const VSYNC_SAMPLES = 15;
+     const vsyncDeltas = new Float64Array(VSYNC_SAMPLES);
+     const vsyncScratch = new Float64Array(VSYNC_SAMPLES);
+     let vsyncIdx = 0;
+     let vsyncCount = 0;
+
+     const recordRafDelta = now => {
+          if (lastRafTs > 0) {
+               const rafDt = now - lastRafTs;
+               if (rafDt >= 1 && rafDt <= 100) {
+                    vsyncDeltas[vsyncIdx] = rafDt;
+                    vsyncIdx = (vsyncIdx + 1) % VSYNC_SAMPLES;
+                    if (vsyncCount < VSYNC_SAMPLES) vsyncCount++;
+               }
+          }
+          lastRafTs = now;
+     };
+
+     const estimateVsyncMs = () => {
+          if (vsyncCount === 0) return 1000 / 60;
+          for (let i = 0; i < vsyncCount; i++) vsyncScratch[i] = vsyncDeltas[i];
+          for (let i = 1; i < vsyncCount; i++) {
+               const x = vsyncScratch[i];
+               let j = i - 1;
+               while (j >= 0 && vsyncScratch[j] > x) {
+                    vsyncScratch[j + 1] = vsyncScratch[j];
+                    j--;
+               }
+               vsyncScratch[j + 1] = x;
+          }
+          const mid = vsyncCount >> 1;
+          return (vsyncCount & 1)
+               ? vsyncScratch[mid]
+               : (vsyncScratch[mid - 1] + vsyncScratch[mid]) * 0.5;
+     };
+
      const cancelRaf = () => {
           if (rafId) {
                cancelAnimationFrame(rafId);
                rafId = 0;
           }
+     };
+
+     const resetPacing = () => {
+          lastRafTs = 0;
+          nextDue = 0;
+          lastThrottleCap = 0;
      };
 
      const scheduleNext = () => {
@@ -103,18 +148,21 @@ export function createRenderScheduler({
 
      function tick(now) {
           rafId = 0;
+          recordRafDelta(now);
           const act = getActivityState();
           mode = classifySchedulerMode(act, { now, lastInteractionTs, idleLowPowerMs });
 
           if (mode === 'suspended') {
                stateLabel = act.hidden ? 'Suspended (Hidden)' : 'Suspended (Off-screen)';
                dirtyRequested = false;
+               resetPacing();
                lastReportedMode = mode;
                return;
           }
 
           if (mode === 'idle' && !dirtyRequested) {
                stateLabel = 'Idle (0 FPS)';
+               resetPacing();
                lastReportedMode = mode;
                return;
           }
@@ -123,13 +171,25 @@ export function createRenderScheduler({
           const effCap = effectiveCapForMode(mode, userCap);
           const throttleCap = mode === 'idle-low-power' || (effCap > 0 && effCap < 500);
 
-          if (throttleCap && effCap > 0 && lastFrameTs > 0 && !dirtyRequested) {
+          if (throttleCap && effCap > 0) {
                const minMs = 1000 / effCap;
-               if (now - lastFrameTs < minMs * 0.82) {
+               const vsyncMs = estimateVsyncMs();
+               if (effCap !== lastThrottleCap) {
+                    nextDue = now;
+                    lastThrottleCap = effCap;
+               }
+               if (!dirtyRequested && nextDue > 0 && now < nextDue - vsyncMs * 0.5) {
                     stateLabel = formatLabel(mode, userCap);
                     scheduleNext();
                     return;
                }
+               if (nextDue <= 0 || (dirtyRequested && now < nextDue - vsyncMs * 0.5) || (now - nextDue) > 2 * minMs) {
+                    nextDue = now;
+               }
+               nextDue += minMs;
+          } else {
+               nextDue = 0;
+               lastThrottleCap = 0;
           }
 
           const rawDt = lastFrameTs > 0 ? (now - lastFrameTs) / 1000 : 0.016;
@@ -152,8 +212,10 @@ export function createRenderScheduler({
           mode = classifySchedulerMode(postAct, { now, lastInteractionTs, idleLowPowerMs });
           if (mode === 'suspended') {
                stateLabel = postAct.hidden ? 'Suspended (Hidden)' : 'Suspended (Off-screen)';
+               resetPacing();
           } else if (mode === 'idle') {
                stateLabel = 'Idle (On-Demand)';
+               resetPacing();
           } else {
                stateLabel = formatLabel(mode, userCap);
                scheduleNext();
@@ -169,6 +231,7 @@ export function createRenderScheduler({
                const cur = typeof performance !== 'undefined' ? performance.now() : 0;
                suspended = false;
                lastFrameTs = cur;
+               resetPacing();
                lastInteractionTs = cur;
                dirtyRequested = true;
                scheduleNext();
@@ -182,6 +245,7 @@ export function createRenderScheduler({
                dirtyRequested = true;
                if (!rafId) {
                     lastFrameTs = nowTs;
+                    resetPacing();
                     scheduleNext();
                }
           },
@@ -191,12 +255,14 @@ export function createRenderScheduler({
                dirtyRequested = true;
                if (!rafId) {
                     lastFrameTs = performance.now();
+                    resetPacing();
                     scheduleNext();
                }
           },
           suspend() {
                cancelRaf();
                dirtyRequested = false;
+               resetPacing();
                mode = 'suspended';
                const act = getActivityState();
                stateLabel = act.hidden ? 'Suspended (Hidden)' : 'Suspended (Off-screen)';
@@ -207,6 +273,7 @@ export function createRenderScheduler({
                const cur = typeof performance !== 'undefined' ? performance.now() : 0;
                suspended = false;
                lastFrameTs = cur;
+               resetPacing();
                lastInteractionTs = cur;
                dirtyRequested = true;
                scheduleNext();
